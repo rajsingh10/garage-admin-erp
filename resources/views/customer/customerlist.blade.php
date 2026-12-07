@@ -683,9 +683,6 @@
                                         <div class="mc-item">
                                             <span class="mc-label">Action</span>
                                             <div class="mc-actions">
-                                                <a href="${hasPhone ? 'tel:' + customer.phone : 'javascript:void(0);'}" class="mc-call-btn ${hasPhone ? '' : 'disabled'}" title="Call">
-                                                    <i class="fas fa-phone-alt"></i>
-                                                </a>
                                                 ${mobileDropdownItems ? `
                                                 <div class="dropdown">
                                                     <button class="mc-dots-btn" type="button" data-bs-toggle="dropdown" aria-expanded="false">⋮</button>
