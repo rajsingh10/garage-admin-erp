@@ -97,7 +97,7 @@
         </a>
         @endif
         @if (tenant_has_module(['Job Card', 'ERP']))
-        <a href="{{ route('job_card.index') }}" class="nav-item {{ request()->routeIs('sales.list') ? 'active' : '' }}">
+        <a href="{{ route('job_card.index') }}" class="nav-item {{ request()->routeIs('job_card.index') || request()->routeIs('sales.list') ? 'active' : '' }}">
             <i class="fas fa-shopping-cart"></i>
             <span>Job Card</span>
         </a>
