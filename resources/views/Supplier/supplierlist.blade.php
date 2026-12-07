@@ -55,8 +55,8 @@
             white-space: normal;
         }
 
-        /* ── Desktop: show all columns, hide Details toggle column ── */
-        @media (min-width: 769px) {
+        /* ── Desktop: show all columns, hide Details toggle column & mobile cards ── */
+        @media (min-width: 1025px) {
             table.datanew thead th,
             table.datanew tbody td {
                 display: table-cell !important;
@@ -67,35 +67,173 @@
                 display: none !important;
             }
 
-            .vendor-details-row {
+            .vendor-details-row,
+            #mobile-vendor-container {
                 display: none !important;
             }
         }
 
-        /* ── Mobile: hide non-essential columns, show Details toggle ── */
-        @media (max-width: 768px) {
-            table.datanew thead th:nth-child(n+3),
-            table.datanew tbody td:nth-child(n+3) {
+        /* ── Mobile & Tablet: card layout matching Image 2 ── */
+        @media (max-width: 1024.98px) {
+            .table-responsive,
+            .vendor-details-row {
                 display: none !important;
             }
 
-            table.datanew {
-                table-layout: fixed;
+            .vendor-toolbar {
+                flex-wrap: nowrap !important;
+                gap: 6px !important;
+            }
+
+            .vendor-toolbar .search-set {
+                flex: 1 1 auto !important;
+                min-width: 0 !important;
+            }
+
+            .vendor-toolbar .search-input {
                 width: 100% !important;
             }
 
-            table.datanew thead th:first-child,
-            table.datanew tbody td:first-child {
-                width: 80% !important;
+            .vendor-toolbar .vendor-export-group {
+                flex: 0 0 auto !important;
+                gap: 4px !important;
             }
 
-            table.datanew thead th.details-column,
-            table.datanew tbody td:nth-child(2) {
-                display: table-cell !important;
-                text-align: center;
-                vertical-align: middle;
-                width: 20% !important;
+            .vendor-toolbar .vendor-export-group .btn {
+                width: 34px !important;
+                height: 36px !important;
+                padding: 0 !important;
+                display: inline-flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                border-radius: 8px !important;
             }
+
+            .vendor-toolbar .vendor-export-group .export-text {
+                display: none !important;
+            }
+
+            #mobile-vendor-container {
+                display: grid !important;
+                grid-template-columns: 1fr;
+                gap: 12px;
+                margin-top: 10px;
+            }
+        }
+
+        @media (min-width: 768px) and (max-width: 1024.98px) {
+            #mobile-vendor-container {
+                grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+                gap: 14px !important;
+            }
+        }
+
+        .mv-card {
+            background: #fff;
+            border: 1px solid #eef0f4;
+            border-radius: 10px;
+            padding: 12px;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+            position: relative;
+        }
+
+        .mv-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .mv-profile {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
+            flex: 1 1 auto;
+            text-decoration: none;
+        }
+
+        .mv-avatar {
+            width: 44px;
+            height: 44px;
+            min-width: 44px;
+            border-radius: 50%;
+            object-fit: cover;
+            border: 1px solid #e2e8f0;
+        }
+
+        .mv-name {
+            font-size: 14px;
+            font-weight: 700;
+            color: #1b2850;
+            word-break: break-word;
+            overflow-wrap: anywhere;
+            line-height: 1.3;
+        }
+
+        .mv-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 10px 8px;
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 1px dashed #e5e7eb;
+        }
+
+        .mv-item {
+            min-width: 0;
+        }
+
+        .mv-label {
+            display: block;
+            font-size: 10.5px;
+            font-weight: 600;
+            color: #6c757d;
+            margin-bottom: 2px;
+        }
+
+        .mv-val {
+            display: block;
+            font-size: 11.5px;
+            font-weight: 700;
+            color: #1b2850;
+            word-break: break-word;
+            overflow-wrap: anywhere;
+            line-height: 1.3;
+        }
+
+        .mv-action-btn {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            width: 30px;
+            height: 28px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: #475569;
+            font-weight: 700;
+            padding: 0;
+        }
+
+        :root[data-theme="dark"] .mv-card {
+            background: #0f172a !important;
+            border-color: rgba(255, 255, 255, 0.12) !important;
+        }
+
+        :root[data-theme="dark"] .mv-name,
+        :root[data-theme="dark"] .mv-val {
+            color: #f8fafc !important;
+        }
+
+        :root[data-theme="dark"] .mv-label {
+            color: #94a3b8 !important;
+        }
+
+        :root[data-theme="dark"] .mv-action-btn {
+            background: #1e293b !important;
+            border-color: #334155 !important;
+            color: #e2e8f0 !important;
         }
 
         /* ── Expandable details row ── */
@@ -266,7 +404,7 @@
 
         <div class="card">
             <div class="card-body">
-                <div class="mb-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div class="mb-2 d-flex justify-content-between align-items-center flex-wrap gap-2 vendor-toolbar">
                     <div class="search-set d-flex justify-content-md-start justify-content-start">
                         <div class="search-path"></div>
                         <div class="search-input">
@@ -276,13 +414,13 @@
                             <input type="text" id="search-input" class="form-control" placeholder="Search...">
                         </div>
                     </div>
-                    <div class="d-flex gap-2">
+                    <div class="d-flex gap-2 vendor-export-group">
                         @if (app('hasPermission')(5, 'view'))
                             <button id="exportVendorExcel" class="btn btn-sm text-white d-flex align-items-center gap-1" style="background-color: #28c76f; border-color: #28c76f; padding: 4px 12px; font-weight: 600; border-radius: 5px; height: 32px; font-size: 13px;">
-                                <i class="fas fa-file-excel"></i> Excel
+                                <i class="fas fa-file-excel"></i><span class="export-text"> Excel</span>
                             </button>
                             <button id="exportVendorPdf" class="btn btn-sm text-white d-flex align-items-center gap-1" style="background-color: #ea5455; border-color: #ea5455; padding: 4px 12px; font-weight: 600; border-radius: 5px; height: 32px; font-size: 13px;">
-                                <i class="fas fa-file-pdf"></i> PDF
+                                <i class="fas fa-file-pdf"></i><span class="export-text"> PDF</span>
                             </button>
                         @endif
                     </div>
@@ -307,6 +445,8 @@
                         </tbody>
                     </table>
                 </div>
+
+                <div id="mobile-vendor-container" class="d-none"></div>
 
                 <!-- Pagination Controls -->
                 <div class="pagination-controls d-flex flex-column flex-md-row justify-content-between align-items-center mt-3" style="display: none;">
@@ -481,6 +621,8 @@
                                 return str.replace(/\b\w/g, c => c.toUpperCase());
                             }
 
+                            let mobileCardsHtml = '';
+
                             vendors.forEach(vendor => {
                                 const vendorName = capitalizeWords(vendor.name);
                                 const imageUrl   = vendor.profile_image
@@ -532,14 +674,69 @@
                                     vendor.city        || 'N/A',
                                     actionButtons
                                 ]);
+
+                                let mobileDropdownItems = '';
+                                if (canView) {
+                                    mobileDropdownItems += `<li><a class="dropdown-item" href="/vendor-view/${vendor.id}"><i class="fas fa-eye me-2"></i>View</a></li>`;
+                                }
+                                if (canEdit) {
+                                    mobileDropdownItems += `<li><a class="dropdown-item" href="/edit-vendor/${vendor.id}"><i class="fas fa-edit me-2"></i>Edit</a></li>`;
+                                }
+                                if (canDelete && userRole !== 'sales-manager' && userRole !== 'purchase-manager' && userRole !== 'inventory-manager') {
+                                    mobileDropdownItems += `<li><a class="dropdown-item text-danger delete-vendor" data-id="${vendor.id}" href="javascript:void(0);"><i class="fas fa-trash-alt me-2"></i>Delete</a></li>`;
+                                }
+
+                                mobileCardsHtml += `
+                                    <div class="mv-card">
+                                        <div class="mv-top">
+                                            <a href="/vendor-view/${vendor.id}" class="mv-profile">
+                                                <img src="${imageUrl}" alt="vendor" class="mv-avatar">
+                                                <div class="mv-name">${vendorName}</div>
+                                            </a>
+                                            ${mobileDropdownItems ? `
+                                            <div class="dropdown">
+                                                <button class="mv-action-btn" type="button" data-bs-toggle="dropdown" aria-expanded="false">...</button>
+                                                <ul class="dropdown-menu dropdown-menu-end shadow">${mobileDropdownItems}</ul>
+                                            </div>` : ''}
+                                        </div>
+                                        <div class="mv-grid">
+                                            <div class="mv-item">
+                                                <span class="mv-label">Email</span>
+                                                <span class="mv-val">${vendor.email || 'N/A'}</span>
+                                            </div>
+                                            <div class="mv-item">
+                                                <span class="mv-label">Phone</span>
+                                                <span class="mv-val">${vendor.phone || 'N/A'}</span>
+                                            </div>
+                                            <div class="mv-item">
+                                                <span class="mv-label">Country</span>
+                                                <span class="mv-val">${vendor.country || 'N/A'}</span>
+                                            </div>
+                                            <div class="mv-item">
+                                                <span class="mv-label">City</span>
+                                                <span class="mv-val">${vendor.city || 'N/A'}</span>
+                                            </div>
+                                            <div class="mv-item">
+                                                <span class="mv-label">GST</span>
+                                                <span class="mv-val">${vendor.gst_number || 'N/A'}</span>
+                                            </div>
+                                            <div class="mv-item">
+                                                <span class="mv-label">PAN</span>
+                                                <span class="mv-val">${vendor.pan_number || 'N/A'}</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                `;
                             });
 
                             table.clear().rows.add(tableBody).draw();
+                            $('#mobile-vendor-container').removeClass('d-none').html(mobileCardsHtml || '<div class="text-center p-4">No vendors found</div>');
                             $('.pagination-controls').show();
 
                         } else {
                             table.clear().draw();
                             $(".datanew tbody").html('<tr><td colspan="8">No vendors found</td></tr>');
+                            $('#mobile-vendor-container').removeClass('d-none').html('<div class="text-center p-4">No vendors found</div>');
                             $('.pagination-controls').hide();
                         }
                     },
@@ -547,6 +744,7 @@
                         console.error("Error fetching vendors:", xhr);
                         table.clear().draw();
                         $(".datanew tbody").html('<tr><td colspan="8">Error loading vendor data</td></tr>');
+                        $('#mobile-vendor-container').removeClass('d-none').html('<div class="text-center p-4 text-danger">Error loading vendor data</div>');
                         $('.pagination-controls').hide();
                     }
                 });
