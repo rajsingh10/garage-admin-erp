@@ -780,9 +780,7 @@
     <script src="{{ image_path('admin/assets/js/face-login.js') }}"></script>
     <script>
         $(document).ready(function() {
-            $("#loginForm").submit(function(e) {
-                e.preventDefault(); // Prevent default form submission
-
+            window.performAppLogin = function() {
                 // Get input values
                 let username = ($("#username").val() || $("#email").val() || "").trim();
                 let password = $("#password").val().trim();
@@ -859,15 +857,386 @@
                     error: function(xhr) {
                         let res = xhr.responseJSON;
                         let errorMessage = res?.error || res?.message || "Invalid credentials. Please try again.";
-                        $("#loginMessage").text(errorMessage);
+                        if (res?.is_expired || (errorMessage && errorMessage.toLowerCase().includes('expired'))) {
+                            if (typeof showExpiredPlanModal === 'function') {
+                                showExpiredPlanModal(res || { error: errorMessage });
+                            } else {
+                                $("#loginMessage").text(errorMessage);
+                            }
+                        } else {
+                            $("#loginMessage").text(errorMessage);
+                        }
                     },
                     complete: function() {
                         // Reset button
                         $submitBtn.html(originalContent).prop("disabled", false);
                     }
                 });
+            };
+
+            $("#loginForm").submit(function(e) {
+                e.preventDefault(); // Prevent default form submission
+                window.performAppLogin();
             });
         });
+    </script>
+
+    {{-- Expired Subscription Plan Modal + Razorpay Renewal --}}
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <div class="modal fade" id="expiredPlanModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+        <div class="modal-dialog modal-dialog-centered" style="max-width: 460px;">
+            <div class="modal-content border-0" style="border-radius: 20px; padding: 28px 24px 24px; position: relative; box-shadow: 0 20px 50px rgba(0,0,0,0.25);">
+                <button type="button" data-bs-dismiss="modal" aria-label="Close" style="position: absolute; top: 16px; right: 16px; width: 32px; height: 32px; border-radius: 50%; background: #f1f5f9; border: none; outline: none; display: flex; align-items: center; justify-content: center; color: #64748b; font-size: 14px; cursor: pointer; transition: all 0.2s ease; z-index: 10; box-shadow: none;">
+                    <i class="fas fa-times"></i>
+                </button>
+
+                <div class="modal-body p-0 text-center">
+                    <div style="width: 58px; height: 58px; border-radius: 50%; background: #ff5252; color: #ffffff; display: flex; align-items: center; justify-content: center; font-size: 30px; font-weight: 800; margin: 0 auto 16px; box-shadow: 0 8px 20px rgba(255, 82, 82, 0.35);">
+                        !
+                    </div>
+
+                    <h3 style="font-size: 22px; font-weight: 800; color: #1e293b; margin-bottom: 12px; font-family: 'Outfit', sans-serif;">
+                        Subscription Plan Expired
+                    </h3>
+
+                    <p id="expiredModalMsg" style="font-size: 14px; color: #64748b; margin-bottom: 20px; line-height: 1.5;">
+                        Your subscription plan has expired. Please renew your plan to continue using the system.
+                    </p>
+
+                    <div style="background: #f8fafc; border-left: 4px solid #ef4444; border-radius: 12px; padding: 14px 18px; margin-bottom: 22px; text-align: left;">
+                        <div class="d-flex justify-content-between align-items-center mb-2" style="font-size: 14px;">
+                            <span style="color: #475569; font-weight: 500;">Plan:</span>
+                            <strong id="expiredModalPlanName" style="color: #ef4444; font-weight: 700;">Starter</strong>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center mb-2" style="font-size: 14px;">
+                            <span style="color: #475569; font-weight: 500;">Expires On:</span>
+                            <strong id="expiredModalEndDate" style="color: #ef4444; font-weight: 700;">N/A</strong>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center" style="font-size: 14px;">
+                            <span style="color: #475569; font-weight: 500;">Status:</span>
+                            <span class="badge bg-danger">Expired</span>
+                        </div>
+                        <div id="expiredModalCycleWrap" class="mt-2 pt-2 border-top" style="font-size: 13px;">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <span style="color: #475569; font-weight: 500;">Renewal Amount:</span>
+                                <strong id="expiredModalRenewalAmount" style="color: #ef4444; font-weight: 700;">-</strong>
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center" style="background: #fff7ed; border: 1px solid #fed7aa; border-radius: 8px; padding: 6px 10px; margin-top: 6px; font-size: 12px;">
+                                <span style="color: #9a3412; font-weight: 600;"><i class="fas fa-calculator me-1"></i> Duration &amp; Math:</span>
+                                <strong id="expiredModalMath" style="color: #c2410c;">-</strong>
+                            </div>
+                        </div>
+                    </div>
+
+                    <button type="button" id="expiredModalRenewBtn" class="btn w-100 text-white fw-bold py-2.5 mb-3" style="background: linear-gradient(135deg, #f97316, #ea580c); border: none; border-radius: 10px; font-size: 15px; box-shadow: 0 4px 12px rgba(234, 88, 12, 0.35);">
+                        <i class="fas fa-sync-alt me-2"></i> <span id="expiredModalRenewBtnText">Renew Plan Now</span>
+                    </button>
+
+                    @php
+                        $modalHelpline = helpline_settings();
+                    @endphp
+                    @if ($modalHelpline['is_active'] ?? true)
+                    <div style="text-align: left; background: #fff5f5; border-radius: 12px; padding: 14px 16px; border: 1px dashed #fca5a5;">
+                        <h5 style="color: #f97316; font-size: 15px; font-weight: 700; margin-bottom: 10px;">
+                            Contact us to Renew:
+                        </h5>
+                        <p style="font-size: 14px; color: #334155; margin-bottom: 8px; font-weight: 600;">
+                            <i class="fas fa-phone me-2" style="color: #f97316;"></i> {{ $modalHelpline['phone'] ?? '+91 9824734531' }}
+                        </p>
+                        <p style="font-size: 14px; color: #334155; margin-bottom: 8px; font-weight: 600;">
+                            <i class="fas fa-envelope me-2" style="color: #f97316;"></i> {{ $modalHelpline['email'] ?? 'info@fableadtechnolabs.com' }}
+                        </p>
+                        <p style="font-size: 12px; color: #64748b; margin-bottom: 0; font-weight: 500;">
+                            <i class="far fa-clock me-2" style="color: #f97316;"></i> Mon–Fri: {{ $modalHelpline['schedule']['mon_fri']['time_text'] ?? '10:00 AM – 6:00 PM' }} | Sat: {{ $modalHelpline['schedule']['saturday']['time_text'] ?? '10:00 AM – 1:00 PM' }}
+                        </p>
+                    </div>
+                    @endif
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        window.expiredPlanData = {
+            email: '',
+            username: '',
+            password: '',
+            plan_name: 'Starter',
+            end_date: '',
+            renewal_amount: 0,
+            cycles: 1,
+            billing_cycle: 'Monthly',
+            razorpay_key_id: '',
+            user_name: '',
+            user_mobile: '',
+            suggested_end_date: ''
+        };
+
+        function showExpiredPlanModal(messageOrPayload, planName, endDate, renewalSchedule) {
+            var data = (messageOrPayload && typeof messageOrPayload === 'object' && !Array.isArray(messageOrPayload))
+                ? messageOrPayload
+                : { error: messageOrPayload, plan_name: planName, end_date: endDate, renewal_schedule: renewalSchedule };
+
+            var msg = data.error || data.message || '';
+            var resolvedPlanName = data.plan_name || planName || '';
+            var resolvedEndDate = data.end_date || data.expiry_date || endDate || '';
+            var schedule = data.renewal_schedule || renewalSchedule || null;
+
+            var inputUsername = ($('#username').val() || $('#email').val() || $('input[name="username"]').val() || $('input[name="email"]').val() || '').trim();
+            var inputPassword = ($('#password').val() || '').trim();
+
+            window.expiredPlanData.username = data.username || inputUsername;
+            window.expiredPlanData.email = data.user_email || data.email || '';
+            window.expiredPlanData.password = inputPassword;
+            window.expiredPlanData.plan_name = (resolvedPlanName && resolvedPlanName !== 'null' && resolvedPlanName !== 'undefined') ? resolvedPlanName : 'Starter';
+            window.expiredPlanData.end_date = (resolvedEndDate && resolvedEndDate !== 'null' && resolvedEndDate !== 'undefined') ? resolvedEndDate : 'N/A';
+            window.expiredPlanData.billing_cycle = data.billing_cycle || 'Monthly';
+            if (data.razorpay_key_id) {
+                window.expiredPlanData.razorpay_key_id = data.razorpay_key_id;
+            }
+            window.expiredPlanData.user_name = data.user_name || '';
+            window.expiredPlanData.user_mobile = data.user_mobile || '';
+
+            if (msg) { $("#expiredModalMsg").text(msg); }
+            $("#expiredModalPlanName").text(window.expiredPlanData.plan_name);
+            $("#expiredModalEndDate").text(window.expiredPlanData.end_date);
+
+            if (schedule && typeof schedule === 'object') {
+                var totalCycles = parseInt(schedule.total_cycles || 1, 10);
+                var unitPrice = parseFloat(schedule.unit_renewal_price || 0);
+                var totalAmount = parseFloat(schedule.total_renewal_amount || schedule.expected_base_amount || (unitPrice * totalCycles));
+                var formattedTotal = '₹' + totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                var formattedUnit = '₹' + unitPrice.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+                var cycleLabel = totalCycles + ' Month' + (totalCycles > 1 ? 's' : '');
+                $("#expiredModalRenewalAmount").text(formattedTotal);
+                $("#expiredModalMath").text(formattedUnit + ' × ' + cycleLabel + ' = ' + formattedTotal);
+                $("#expiredModalRenewBtnText").text('Renew Plan Now (' + formattedTotal + ')');
+                $("#expiredModalCycleWrap").removeClass('d-none');
+                $("#expiredModalRenewBtn").data('amount', totalAmount).data('cycles', totalCycles)
+                    .data('periodStart', (schedule && schedule.previous_end_date) ? schedule.previous_end_date : '')
+                    .data('periodEnd', (schedule && schedule.suggested_end_date) ? schedule.suggested_end_date : '');
+                window.expiredPlanData.renewal_amount = totalAmount;
+                window.expiredPlanData.unit_renewal_price = unitPrice;
+                window.expiredPlanData.cycles = totalCycles;
+                window.expiredPlanData.suggested_end_date = schedule.suggested_end_date || '';
+            } else if (parseFloat(data.renewal_amount || 0) > 0) {
+                var fallbackAmount = parseFloat(data.renewal_amount);
+                var formattedFallback = '₹' + fallbackAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                $("#expiredModalRenewalAmount").text(formattedFallback);
+                $("#expiredModalMath").text(formattedFallback);
+                $("#expiredModalRenewBtnText").text('Renew Plan Now (' + formattedFallback + ')');
+                $("#expiredModalCycleWrap").removeClass('d-none');
+                $("#expiredModalRenewBtn").removeClass('d-none').data('amount', fallbackAmount).data('cycles', 1);
+                window.expiredPlanData.renewal_amount = fallbackAmount;
+                window.expiredPlanData.cycles = 1;
+                window.expiredPlanData.suggested_end_date = '';
+            } else {
+                $("#expiredModalRenewalAmount").text('-');
+                $("#expiredModalMath").text('-');
+                $("#expiredModalRenewBtnText").text('Renew Plan Now');
+                $("#expiredModalRenewBtn").data('amount', 0).data('cycles', 1);
+                window.expiredPlanData.renewal_amount = 0;
+                window.expiredPlanData.cycles = 1;
+                window.expiredPlanData.suggested_end_date = '';
+            }
+
+            var modalEl = document.getElementById('expiredPlanModal');
+            if (modalEl && typeof bootstrap !== 'undefined') {
+                var myModal = bootstrap.Modal.getOrCreateInstance(modalEl, { backdrop: 'static', keyboard: true });
+                myModal.show();
+            }
+        }
+    </script>
+
+    @if (session('error') && (str_contains(session('error'), 'expired') || str_contains(session('error'), 'plan')))
+        <script>
+            document.addEventListener('DOMContentLoaded', function () {
+                showExpiredPlanModal({
+                    error: @json(session('error')),
+                    plan_name: @json(session('plan_name')),
+                    end_date: @json(session('end_date')),
+                    renewal_amount: @json(session('renewal_amount', 0)),
+                    billing_cycle: @json(session('billing_cycle', 'Monthly')),
+                    razorpay_key_id: @json(session('razorpay_key_id', '')),
+                    user_email: @json(session('user_email', '')),
+                    user_name: @json(session('user_name', '')),
+                    user_mobile: @json(session('user_mobile', '')),
+                    username: @json(session('username', '')),
+                    renewal_schedule: @json(session('renewal_schedule'))
+                });
+            });
+        </script>
+    @endif
+    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+    <script>
+        (function () {
+            function startExpiredRenewalPayment(allowClientMode) {
+                var $btn = $('#expiredModalRenewBtn');
+                var amount = parseFloat($btn.data('amount') || window.expiredPlanData.renewal_amount || 0);
+                var cycles = parseInt($btn.data('cycles') || window.expiredPlanData.cycles || 1, 10);
+                var loginInput = ($('#username').val() || $('#email').val() || $('input[name="username"]').val() || $('input[name="email"]').val() || '').trim();
+                var userEmail = (window.expiredPlanData.email || '').trim();
+                var username = (window.expiredPlanData.username || loginInput || '').trim();
+
+                if (amount <= 0) {
+                    Swal.fire('Renewal Unavailable', 'Renewal amount is 0. Please contact support.', 'warning');
+                    return;
+                }
+
+                var formattedTotal = '₹' + amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                var origHtml = '<i class="fas fa-sync-alt me-2"></i> <span id="expiredModalRenewBtnText">Renew Plan Now (' + formattedTotal + ')</span>';
+                $btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-2"></span> Initializing Payment...');
+
+                var csrfToken = $('meta[name="csrf-token"]').attr('content') || "{{ csrf_token() }}";
+
+                $.ajax({
+                    url: "{{ route('plan.renewal.createOrder') }}",
+                    type: 'POST',
+                    dataType: 'json',
+                    data: {
+                        _token: csrfToken,
+                        email: userEmail || username,
+                        username: username,
+                        amount: amount,
+                        cycles: cycles,
+                        allow_client_mode: allowClientMode ? 1 : 0
+                    },
+                    success: function (orderRes) {
+                        if (!orderRes.status || !orderRes.data) {
+                            $btn.prop('disabled', false).html(origHtml);
+                            Swal.fire({ icon: 'error', title: 'Order Initialization Error', text: orderRes.message || 'Unable to initialize Razorpay payment.' });
+                            return;
+                        }
+
+                        var order = orderRes.data;
+                        var rzpKey = order.key_id || window.expiredPlanData.razorpay_key_id;
+                        if (!rzpKey) {
+                            $btn.prop('disabled', false).html(origHtml);
+                            Swal.fire('Configuration Error', 'Razorpay Key ID is missing. Please contact support.', 'error');
+                            return;
+                        }
+
+                        var options = {
+                            key: rzpKey,
+                            amount: order.amount,
+                            currency: order.currency || 'INR',
+                            name: order.name || 'Fablead Developers Technolab',
+                            description: order.description || ('Subscription Renewal (' + cycles + ' Month' + (cycles > 1 ? 's' : '') + ')'),
+                            image: "{{ image_path('admin/assets/img/companylogo.webp') }}",
+                            prefill: {
+                                name: (order.prefill && order.prefill.name) ? order.prefill.name : (window.expiredPlanData.user_name || ''),
+                                email: (order.prefill && order.prefill.email) ? order.prefill.email : userEmail,
+                                contact: (order.prefill && order.prefill.contact) ? order.prefill.contact : (window.expiredPlanData.user_mobile || '9824734531')
+                            },
+                            theme: { color: '#f97316' },
+                            handler: function (payResponse) {
+                                $btn.html('<span class="spinner-border spinner-border-sm me-2"></span> Verifying & Renewing Plan...');
+                                $.ajax({
+                                    url: "{{ route('plan.renewal.verifyPayment') }}",
+                                    type: 'POST',
+                                    dataType: 'json',
+                                    data: {
+                                        _token: csrfToken,
+                                        email: userEmail || username,
+                                        username: username,
+                                        amount: amount,
+                                        unit_amount: window.expiredPlanData.unit_renewal_price || '',
+                                        cycles: cycles,
+                                        new_end_date: window.expiredPlanData.suggested_end_date || '',
+                                        plan_name: window.expiredPlanData.plan_name,
+                                        billing_cycle: window.expiredPlanData.billing_cycle,
+                                        razorpay_order_id: payResponse.razorpay_order_id || (order.order_id || ''),
+                                        razorpay_payment_id: payResponse.razorpay_payment_id,
+                                        razorpay_signature: payResponse.razorpay_signature || ''
+                                    },
+                                    success: function (vRes) {
+                                        if (vRes.status) {
+                                            var modalEl = document.getElementById('expiredPlanModal');
+                                            var modalInstance = modalEl ? bootstrap.Modal.getInstance(modalEl) : null;
+                                            if (modalInstance) { modalInstance.hide(); }
+                                            Swal.fire({
+                                                icon: 'success',
+                                                title: 'Plan Renewed Successfully!',
+                                                html: 'Your plan <strong>' + (vRes.plan_name || window.expiredPlanData.plan_name) + '</strong> has been renewed until <strong>' + (vRes.new_end_date || '') + '</strong>.',
+                                                showConfirmButton: false,
+                                                timer: 2200
+                                            }).then(function () {
+                                                if (window.expiredPlanData.password && typeof window.performAppLogin === 'function') {
+                                                    window.performAppLogin();
+                                                } else {
+                                                    window.location.reload();
+                                                }
+                                            });
+                                        } else {
+                                            $btn.prop('disabled', false).html(origHtml);
+                                            Swal.fire('Renewal Failed', vRes.message || 'Payment verification failed.', 'error');
+                                        }
+                                    },
+                                    error: function (xhr) {
+                                        $btn.prop('disabled', false).html(origHtml);
+                                        var errMsg = xhr.responseJSON?.message || xhr.responseJSON?.error || 'Payment verification failed.';
+                                        Swal.fire('Verification Error', errMsg, 'error');
+                                    }
+                                });
+                            },
+                            modal: {
+                                ondismiss: function () {
+                                    $btn.prop('disabled', false).html(origHtml);
+                                }
+                            }
+                        };
+
+                        if (order.order_id && !String(order.order_id).startsWith('client_ord_')) {
+                            options.order_id = order.order_id;
+                        }
+
+                        try {
+                            var rzp = new Razorpay(options);
+                            rzp.on('payment.failed', function (failRes) {
+                                $btn.prop('disabled', false).html(origHtml);
+                                var err = failRes.error || {};
+                                var detailsHtml = '<div style="text-align: left; font-size: 14px; line-height: 1.6; color: #334155;">' +
+                                    (err.description ? '<p class="mb-1"><strong>Description:</strong> ' + err.description + '</p>' : '') +
+                                    (err.code ? '<p class="mb-1"><strong>Error Code:</strong> <code>' + err.code + '</code></p>' : '') +
+                                    (err.reason ? '<p class="mb-0"><strong>Reason:</strong> ' + err.reason + '</p>' : '') +
+                                    '</div>';
+                                Swal.fire({ icon: 'error', title: 'Payment Failed', html: detailsHtml || 'Payment was unsuccessful. Please try again.' });
+                            });
+                            rzp.open();
+                        } catch (err) {
+                            $btn.prop('disabled', false).html(origHtml);
+                            Swal.fire('Checkout Error', 'Could not open Razorpay checkout: ' + err.message, 'error');
+                        }
+                    },
+                    error: function (xhr) {
+                        $btn.prop('disabled', false).html(origHtml);
+                        var msg = xhr.responseJSON?.message || xhr.responseJSON?.error || 'Failed to create payment order.';
+                        Swal.fire({
+                            icon: 'error',
+                            title: 'Razorpay Order Error',
+                            html: '<div style="text-align: left; font-size: 14px; line-height: 1.6; color: #334155;">' +
+                                '<p class="mb-2"><strong>Error:</strong> ' + msg + '</p>' +
+                                '<hr style="margin: 10px 0;">' +
+                                '<p class="mb-0 text-muted" style="font-size: 13px;">If you want to continue checkout directly with Key ID, click <strong>"Direct Checkout"</strong> below.</p>' +
+                                '</div>',
+                            showCancelButton: true,
+                            confirmButtonText: 'Direct Checkout',
+                            cancelButtonText: 'Close',
+                            confirmButtonColor: '#f97316'
+                        }).then(function (result) {
+                            if (result.isConfirmed) {
+                                startExpiredRenewalPayment(true);
+                            }
+                        });
+                    }
+                });
+            }
+
+            $('#expiredModalRenewBtn').on('click', function (e) {
+                e.preventDefault();
+                startExpiredRenewalPayment(false);
+            });
+        })();
     </script>
 </body>
 

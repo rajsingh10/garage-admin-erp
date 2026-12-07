@@ -25,6 +25,10 @@ class Transaction extends Model
         'payment_type',
         'period_start',
         'period_end',
+        'cycles_charged',
+        'unit_amount',
+        'discount_amount',
+        'anchor_mode',
         'description',
         'gst_type',
         'gst_rate',
@@ -44,10 +48,13 @@ class Transaction extends Model
         'cgst_amount'  => 'decimal:2',
         'sgst_amount'  => 'decimal:2',
         'igst_amount'  => 'decimal:2',
-        'total_amount' => 'decimal:2',
-        'gst_rate'     => 'decimal:2',
-        'period_start' => 'date',
-        'period_end'   => 'date',
+        'total_amount'    => 'decimal:2',
+        'gst_rate'        => 'decimal:2',
+        'unit_amount'     => 'decimal:2',
+        'discount_amount' => 'decimal:2',
+        'cycles_charged'  => 'integer',
+        'period_start'    => 'date:Y-m-d',
+        'period_end'      => 'date:Y-m-d',
     ];
 
     public function user()

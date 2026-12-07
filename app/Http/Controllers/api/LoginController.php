@@ -62,6 +62,60 @@ class LoginController extends Controller
         RateLimiter::clear($key); // reset after success    
         $user = $authResult['user'];
 
+        // Plan expiry validation for Admin / non-staff
+        if (strtolower((string) $user->role) !== 'staff') {
+            $planCheck = $user->checkPlanExpiryStatus();
+            if (($planCheck['status'] ?? '') === 'expired') {
+                $plan = method_exists($user, 'getActivePlan') ? $user->getActivePlan() : null;
+                if (! $plan) {
+                    $plan = \App\Models\Plan::where('is_active', 1)->latest('id')->first();
+                }
+                $adminService = app(\App\Services\AdminProductService::class);
+                $planDetails = $adminService->getPlanDetails($user->email, $request->getHost());
+                $creds = $adminService->getRazorpayCredentials($user->email);
+
+                $renewalSchedule = null;
+                if ($plan && class_exists(\App\Services\BillingAnchorService::class)) {
+                    try {
+                        $renewalSchedule = app(\App\Services\BillingAnchorService::class)->calculateRenewalSchedule($plan);
+                    } catch (\Throwable) {}
+                }
+
+                $totalCycles = (int) ($renewalSchedule['total_cycles'] ?? 1);
+                $unitPrice = (float) ($renewalSchedule['unit_renewal_price'] ?? ($plan?->renewal_price ?: ($planDetails['renewal_amount'] ?: ($plan?->total_amount ?: 200.00))));
+                $totalRenewalAmount = (float) ($renewalSchedule['expected_base_amount'] ?? ($unitPrice * max(1, $totalCycles)));
+                if (is_array($renewalSchedule)) {
+                    $renewalSchedule['unit_renewal_price'] = $unitPrice;
+                    $renewalSchedule['total_renewal_amount'] = $totalRenewalAmount;
+                }
+
+                if ($request->hasSession()) {
+                    $request->session()->put('renewal_login', $user->email ?: $loginIdentifier);
+                }
+
+                return response()->json([
+                    'status'           => false,
+                    'is_expired'       => true,
+                    'error'            => $planCheck['message'],
+                    'plan_name'        => $plan?->name ?? ($planDetails['plan_name'] ?? 'Active Plan'),
+                    'end_date'         => $planCheck['end_date'] ?? ($planDetails['expiry_date'] ?? 'N/A'),
+                    'expiry_date'      => $planCheck['end_date'] ?? ($planDetails['expiry_date'] ?? 'N/A'),
+                    'renewal_price'    => $unitPrice,
+                    'renewal_amount'   => $totalRenewalAmount > 0 ? $totalRenewalAmount : $unitPrice,
+                    'billing_cycle'    => $planDetails['billing_cycle'] ?? ($plan?->duration ?? 'Monthly'),
+                    'razorpay_key_id'  => $creds['key_id'] ?? '',
+                    'user_email'       => $user->email,
+                    'user_name'        => $user->name,
+                    'user_mobile'      => $user->mobile ?? ($user->phone ?? '9824734531'),
+                    'username'         => $user->username ?? $loginIdentifier,
+                    'renewal_schedule' => $renewalSchedule,
+                ], 403);
+            }
+            if (($planCheck['status'] ?? '') === 'warning' && $request->hasSession()) {
+                $request->session()->flash('plan_expiry_warning', $planCheck['message']);
+            }
+        }
+
         if ($request->hasSession()) {
             $tenancy = app(TenantManager::class);
             if ($tenancy->enabled() && $tenancy->current()) {
@@ -180,11 +234,30 @@ class LoginController extends Controller
 
         $login = trim((string)($request->input('username') ?? $request->input('email') ?? ''));
 
-        $buildTenantErrorResponse = function (TenantResolutionException $ex) {
+        $buildTenantErrorResponse = function (TenantResolutionException $ex) use ($request, $login) {
             $ctx = $ex->context ?? [];
             $isExpired = in_array(strtoupper((string) $ex->reason), ['EXPIRED', 'INACTIVE'], true)
                 || str_contains(strtolower($ex->getMessage()), 'expired');
-            $rawDate = $ctx['end_date'] ?? ($ctx['expiry_date'] ?? null);
+
+            $resolvedTenant = null;
+            $resolvedUser = null;
+            $creds = ['key_id' => ''];
+
+            if ($isExpired) {
+                try {
+                    $adminService = app(\App\Services\AdminProductService::class);
+                    $resolvedTenant = $adminService->resolveTenantForRenewal($login, $request->getHost());
+                    $resolvedUser = $adminService->findUserByLogin($login ?: ($resolvedTenant['email'] ?? null));
+                    $creds = $adminService->getRazorpayCredentials($resolvedUser?->email ?: ($resolvedTenant['email'] ?? null));
+                    if ($request->hasSession()) {
+                        $request->session()->put('renewal_login', $login ?: ($resolvedTenant['email'] ?? ''));
+                    }
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('Expired tenant enrichment failed: ' . $e->getMessage());
+                }
+            }
+
+            $rawDate = $ctx['end_date'] ?? ($ctx['expiry_date'] ?? ($resolvedTenant['expiry_date'] ?? null));
             $formattedDate = $rawDate;
             if ($rawDate && $rawDate !== 'N/A') {
                 try {
@@ -192,14 +265,57 @@ class LoginController extends Controller
                 } catch (\Throwable) {}
             }
 
+            $renewalSchedule = null;
+            $localPlan = null;
+            if ($isExpired && class_exists(\App\Services\BillingAnchorService::class)) {
+                try {
+                    $ctxPrice = (float) (
+                        $ctx['renewal_price']
+                        ?? ($ctx['renewal_amount']
+                        ?? ($ctx['unit_renewal_price']
+                        ?? ($resolvedTenant['renewal_amount']
+                        ?? ($ctx['amount']
+                        ?? ($ctx['plan_price'] ?? ($resolvedTenant['amount'] ?? 0))))))
+                    );
+                    $localPlan = \App\Models\Plan::latest('id')->first();
+                    $effectiveEndDate = ($rawDate && $rawDate !== 'N/A') ? $rawDate : ($localPlan?->end_date);
+                    $tempPlan = new \App\Models\Plan([
+                        'name'               => $ctx['plan_name'] ?? ($resolvedTenant['plan_name'] ?? ($localPlan?->name ?? 'Starter')),
+                        'end_date'           => $effectiveEndDate,
+                        'start_date'         => $ctx['start_date'] ?? ($resolvedTenant['start_date'] ?? ($localPlan?->start_date)),
+                        'duration'           => $ctx['duration'] ?? ($ctx['billing_cycle'] ?? ($resolvedTenant['billing_cycle'] ?? ($localPlan?->duration ?? 'month'))),
+                        'renewal_price'      => $ctxPrice > 0 ? $ctxPrice : ($localPlan?->renewal_price ?? 0),
+                        'base_amount'        => $localPlan?->base_amount ?? 0,
+                        'price'              => (float) ($ctx['amount'] ?? ($resolvedTenant['amount'] ?? ($localPlan?->price ?? 0))),
+                        'billing_anchor_day' => $ctx['billing_anchor_day'] ?? ($resolvedTenant['billing_anchor_day'] ?? ($effectiveEndDate ? Carbon::parse($effectiveEndDate)->day : ($localPlan?->billing_anchor_day))),
+                    ]);
+                    $renewalSchedule = app(\App\Services\BillingAnchorService::class)->calculateRenewalSchedule($tempPlan);
+                    $totalCycles = (int) ($renewalSchedule['total_cycles'] ?? 1);
+                    $unitPrice = (float) ($renewalSchedule['unit_renewal_price'] ?? 0);
+                    $renewalSchedule['total_renewal_amount'] = (float) ($renewalSchedule['expected_base_amount'] ?? ($unitPrice * max(1, $totalCycles)));
+                } catch (\Throwable) {}
+            }
+
+            $planName = $ctx['plan_name'] ?? ($resolvedTenant['plan_name'] ?? ($localPlan?->name ?? 'Starter'));
+            $renewalAmount = (float) ($renewalSchedule['total_renewal_amount'] ?? ($ctx['renewal_amount'] ?? ($resolvedTenant['renewal_amount'] ?? ($localPlan?->renewal_price ?? 0))));
+            $billingCycle = $ctx['billing_cycle'] ?? ($resolvedTenant['billing_cycle'] ?? ($localPlan?->duration ?? 'Monthly'));
+
             return response()->json([
-                'status'       => false,
-                'is_expired'   => $isExpired,
-                'tenant_error' => $ex->reason,
-                'error'        => $ex->getMessage(),
-                'plan_name'    => $ctx['plan_name'] ?? 'Starter',
-                'end_date'     => $formattedDate ?: 'N/A',
-                'expiry_date'  => $formattedDate ?: 'N/A',
+                'status'           => false,
+                'is_expired'       => $isExpired,
+                'tenant_error'     => $ex->reason,
+                'error'            => $ex->getMessage(),
+                'plan_name'        => $planName,
+                'end_date'         => $formattedDate ?: 'N/A',
+                'expiry_date'      => $formattedDate ?: 'N/A',
+                'renewal_amount'   => $renewalAmount,
+                'billing_cycle'    => $billingCycle,
+                'razorpay_key_id'  => $creds['key_id'] ?? '',
+                'user_email'       => $resolvedUser?->email ?? ($resolvedTenant['email'] ?? ''),
+                'user_name'        => $resolvedUser?->name ?? ($resolvedTenant['client_name'] ?? ''),
+                'user_mobile'      => $resolvedUser?->mobile ?? ($resolvedUser?->phone ?? ($resolvedTenant['mobile'] ?? '9824734531')),
+                'username'         => $resolvedUser?->username ?? $login,
+                'renewal_schedule' => $renewalSchedule,
             ], in_array($ex->status, [403, 404, 409, 503], true) ? $ex->status : 403);
         };
 
