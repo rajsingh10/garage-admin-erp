@@ -80,6 +80,7 @@
     @if (tenant_has_module(['Appointment', 'CRM']) && strtolower(auth()->user()->role ?? '') !== 'staff')
         @include('partials.todayAppointmentsModal')
     @endif
+    @include('partials.helpline')
     @include('layout.footer')
     <div class="mobile-bottom-nav">
         @if (tenant_has_module('Dashboard'))

@@ -458,6 +458,18 @@
                     </div>
                 @endif
 
+                @if (helpline_settings('is_active'))
+                <li class="nav-item me-2" style="list-style: none;">
+                    <a href="javascript:void(0);" id="headerHelplineTrigger" data-bs-toggle="modal" data-bs-target="#helplineModal"
+                        title="Helpline: Mon–Fri {{ helpline_settings('mon_fri_short') }} | Sat {{ helpline_settings('saturday_short') }}"
+                        class="d-flex align-items-center justify-content-center position-relative"
+                        style="height: 36px; width: 36px; background-color: #fff4e6; color: #ff9f43; border: 1px solid #ffd8ad; border-radius: 50%;">
+                        <i class="fas fa-headset"></i>
+                        <span id="headerHelplineDot" style="position: absolute; top: 1px; right: 1px; width: 9px; height: 9px; border-radius: 50%; background-color: #22c55e; border: 2px solid #fff;"></span>
+                    </a>
+                </li>
+                @endif
+
                 @if (tenant_has_module(['Appointment', 'CRM']) && strtolower(auth()->user()->role ?? '') !== 'staff')
                 <li class="nav-item me-3" style="list-style: none;">
                     <a href="javascript:void(0);" data-bs-toggle="modal" data-bs-target="#todayAppointmentsModal"
@@ -493,6 +505,12 @@
                         <a class="dropdown-item" href="{{ route('auth.profile') }}"> <i class="me-2"
                                 data-feather="user"></i>
                             My Profile</a>
+                        @if (helpline_settings('is_active'))
+                            <a class="dropdown-item d-flex align-items-center justify-content-between" href="javascript:void(0);" data-bs-toggle="modal" data-bs-target="#helplineModal">
+                                <span><i class="fas fa-headset me-2" style="color: #ff9f43;"></i>Helpline & Support</span>
+                                <span id="menuHelplineBadge" class="badge" style="font-size: 10px; background: #dcfce7; color: #15803d;">Online</span>
+                            </a>
+                        @endif
                         @if (auth()->user()->role === 'admin')
                             @if (tenant_has_module(['Shop Settings', 'Settings', 'Shop Setting']))
                                 <a class="dropdown-item setting" href="{{ route('setting.generalsettings') }}"><i
@@ -520,6 +538,12 @@
             aria-expanded="false"><i class="fa fa-ellipsis-v"></i></a>
         <div class="dropdown-menu dropdown-menu-right">
             <a class="dropdown-item" href="{{ route('auth.profile') }}">My Profile</a>
+            @if (helpline_settings('is_active'))
+                <a class="dropdown-item d-flex align-items-center justify-content-between" href="javascript:void(0);" data-bs-toggle="modal" data-bs-target="#helplineModal">
+                    <span>Helpline & Support</span>
+                    <span id="mobileMenuHelplineBadge" class="badge" style="font-size: 10px; background: #dcfce7; color: #15803d;">Online</span>
+                </a>
+            @endif
             @if (auth()->user()->role === 'admin')
                 @if (tenant_has_module(['Shop Settings', 'Settings', 'Shop Setting']))
                     <a class="dropdown-item" href="{{ route('setting.generalsettings') }}">Settings</a>

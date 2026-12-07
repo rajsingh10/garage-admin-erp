@@ -169,17 +169,27 @@
                     </button>
 
                     {{-- Contact Info (Matching Screenshot dashed container) --}}
+                    @if (helpline_settings('is_active'))
                     <div style="background: #fff8f5; border: 1px dashed #fdba74; border-radius: 12px; padding: 12px 16px; text-align: left;">
                         <h5 style="color: #f97316; font-size: 14px; font-weight: 700; margin-bottom: 8px;">
                             Contact us to Renew:
                         </h5>
                         <p style="font-size: 13px; color: #475569; margin-bottom: 4px; font-weight: 500;">
-                            <i class="fas fa-phone me-2" style="color: #f97316; width: 16px;"></i> +91 9824734531
+                            <a href="{{ helpline_settings('phone_href') }}" style="color: inherit; text-decoration: none;">
+                                <i class="fas fa-phone me-2" style="color: #f97316; width: 16px;"></i> {{ helpline_settings('phone') }}
+                            </a>
                         </p>
-                        <p style="font-size: 13px; color: #475569; margin-bottom: 0; font-weight: 500;">
-                            <i class="fas fa-envelope me-2" style="color: #f97316; width: 16px;"></i> info@fableadtechnolabs.com
+                        <p style="font-size: 13px; color: #475569; margin-bottom: 6px; font-weight: 500;">
+                            <a href="mailto:{{ helpline_settings('email') }}" style="color: inherit; text-decoration: none;">
+                                <i class="fas fa-envelope me-2" style="color: #f97316; width: 16px;"></i> {{ helpline_settings('email') }}
+                            </a>
+                        </p>
+                        <p style="font-size: 11.5px; color: #64748b; margin-bottom: 0;">
+                            <i class="far fa-clock me-1" style="color: #f97316;"></i>
+                            Mon–Fri: {{ helpline_settings('mon_fri_short') }} | Sat: {{ helpline_settings('saturday_short') }} | Sun: {{ helpline_settings('sunday_short') }}
                         </p>
                     </div>
+                    @endif
 
                 </div>
             </div>

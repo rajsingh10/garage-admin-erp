@@ -736,6 +736,23 @@
                 @endif
             </ul>
         </div>
+        @if (helpline_settings('is_active'))
+            <div class="sidebar-helpline-footer" style="margin: 14px 12px 18px; padding: 12px; background: #fffaf5; border: 1px solid #fde2c4; border-radius: 10px;">
+                <a href="javascript:void(0);" data-bs-toggle="modal" data-bs-target="#helplineModal" style="display: block; text-decoration: none; color: inherit;">
+                    <div class="d-flex align-items-center justify-content-between mb-1">
+                        <span style="font-size: 12px; font-weight: 700; color: #1b2850;">
+                            <i class="fas fa-headset me-1" style="color: #ff9f43;"></i> Helpline & Support
+                        </span>
+                        <i class="fas fa-chevron-right" style="font-size: 10px; color: #ff9f43;"></i>
+                    </div>
+                    <div style="font-size: 11px; color: #475569; line-height: 1.45;">
+                        <div><strong>Mon–Fri:</strong> {{ helpline_settings('mon_fri_short') }}</div>
+                        <div><strong>Sat:</strong> {{ helpline_settings('saturday_short') }}</div>
+                        <div><strong>Sun:</strong> {{ helpline_settings('sunday_short') }}</div>
+                    </div>
+                </a>
+            </div>
+        @endif
     </div>
 </div>
 

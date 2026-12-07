@@ -666,6 +666,30 @@
                             <div id="loginMessage" class="text-danger"></div>
                         </form>
 
+                        @if (helpline_settings('is_active'))
+                            <div class="login-helpline-banner" style="margin-top: 12px; padding: 10px 12px; background: #fffaf5; border: 1px dashed #fdba74; border-radius: 10px; font-size: 12px; color: #475569; text-align: center;">
+                                <div style="font-weight: 700; color: #c2410c; margin-bottom: 4px;">
+                                    <i class="fas fa-headset me-1"></i> {{ helpline_settings('company_name') }} Support
+                                </div>
+                                <div class="d-flex flex-wrap justify-content-center align-items-center gap-2">
+                                    <a href="{{ helpline_settings('phone_href') }}" style="color: #1b2850; font-weight: 600; text-decoration: none;">
+                                        <i class="fas fa-phone-alt me-1" style="color: #f97316;"></i>{{ helpline_settings('phone') }}
+                                    </a>
+                                    <span>•</span>
+                                    <a href="https://wa.me/{{ helpline_settings('whatsapp') }}" target="_blank" rel="noopener noreferrer" style="color: #16a34a; font-weight: 600; text-decoration: none;">
+                                        <i class="fab fa-whatsapp me-1"></i>WhatsApp
+                                    </a>
+                                    <span>•</span>
+                                    <a href="mailto:{{ helpline_settings('email') }}" style="color: #2563eb; font-weight: 600; text-decoration: none;">
+                                        <i class="fas fa-envelope me-1"></i>{{ helpline_settings('email') }}
+                                    </a>
+                                </div>
+                                <div style="font-size: 11px; color: #64748b; margin-top: 4px;">
+                                    Mon–Fri: {{ helpline_settings('mon_fri_short') }} | Sat: {{ helpline_settings('saturday_short') }} | Sun: {{ helpline_settings('sunday_short') }}
+                                </div>
+                            </div>
+                        @endif
+
                         {{-- OR divider --}}
                         <!-- <div class="d-flex align-items-center my-3">
                             <hr style="flex:1; border-color:#ccc;">
