@@ -707,10 +707,6 @@
                 justify-content: center;
             }
 
-            .page-header .header-actions .btn-add-purchase {
-                grid-column: 1 / -1;
-            }
-
             .filter-row > .col-12 {
                 flex: 0 0 100% !important;
                 max-width: 100% !important;
@@ -781,6 +777,470 @@
             padding: 0;
             top: 7px !important;
         }
+
+        /* ===== Mobile & Tablet filter button, bottom sheet, summary row & cards ===== */
+        .mobile-filter-btn,
+        .filter-sheet-overlay,
+        .filter-sheet-header,
+        .filter-sheet-footer {
+            display: none;
+        }
+
+        @media (min-width: 1036px) {
+            .filter-sheet,
+            .filter-sheet-body {
+                display: contents !important;
+            }
+            .table-responsive {
+                display: block !important;
+            }
+            #mobile-order-container.mobile-order-card {
+                display: none !important;
+            }
+        }
+
+        @media screen and (max-width: 1035.98px) {
+            .custom-filter-section {
+                margin-bottom: 8px !important;
+            }
+
+            .filter-row {
+                margin-bottom: 6px !important;
+            }
+
+            .filter-search {
+                width: 100% !important;
+                max-width: 100% !important;
+                flex: 0 0 100% !important;
+                margin-bottom: 0 !important;
+            }
+
+            .filter-search .search-input {
+                display: flex !important;
+                align-items: center !important;
+                gap: 8px !important;
+                width: 100% !important;
+                position: relative !important;
+            }
+
+            .filter-search .search-input a.btn-searchset {
+                position: absolute !important;
+                left: 12px !important;
+                top: 50% !important;
+                transform: translateY(-50%) !important;
+                z-index: 5 !important;
+                padding: 0 !important;
+                line-height: 1 !important;
+                pointer-events: none !important;
+                background: transparent !important;
+                border: none !important;
+            }
+
+            .filter-search .search-input input#search-input {
+                flex: 1 1 auto !important;
+                width: 100% !important;
+                height: 40px !important;
+                border-radius: 8px !important;
+                border: 1px solid #dcdcdc !important;
+                padding-left: 36px !important;
+                padding-right: 12px !important;
+                font-size: 14px !important;
+                background-color: #fff !important;
+                box-shadow: none !important;
+            }
+
+            .mobile-filter-btn {
+                display: inline-flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                flex: 0 0 40px !important;
+                width: 40px !important;
+                height: 40px !important;
+                min-width: 40px !important;
+                border: none !important;
+                border-radius: 50% !important;
+                background: #ea5455 !important;
+                color: #fff !important;
+                font-size: 15px !important;
+                padding: 0 !important;
+                cursor: pointer !important;
+                box-shadow: 0 2px 6px rgba(234, 84, 85, 0.35) !important;
+            }
+
+            .filter-sheet-overlay {
+                position: fixed !important;
+                inset: 0 !important;
+                background: rgba(0, 0, 0, 0.45) !important;
+                z-index: 1050 !important;
+                opacity: 0 !important;
+                visibility: hidden !important;
+                transition: all 0.25s ease !important;
+                display: block !important;
+            }
+
+            .filter-sheet-overlay.show {
+                opacity: 1 !important;
+                visibility: visible !important;
+            }
+
+            .filter-sheet {
+                position: fixed !important;
+                bottom: 0 !important;
+                max-height: 85vh !important;
+                background: #fff !important;
+                border-radius: 16px 16px 0 0 !important;
+                z-index: 1051 !important;
+                display: flex !important;
+                flex-direction: column !important;
+                transition: transform 0.3s ease !important;
+            }
+
+            .filter-sheet-header {
+                display: flex !important;
+                justify-content: space-between !important;
+                align-items: center !important;
+                padding: 14px 16px !important;
+                font-weight: 700 !important;
+                font-size: 16px !important;
+                color: #1b2850 !important;
+                border-bottom: 1px solid #eee !important;
+            }
+
+            .filter-sheet-close {
+                background: none !important;
+                border: none !important;
+                font-size: 24px !important;
+                line-height: 1 !important;
+                color: #1b6ef3 !important;
+                padding: 0 !important;
+                cursor: pointer !important;
+            }
+
+            .filter-sheet-body {
+                flex: 1 !important;
+                overflow-y: auto !important;
+                padding: 12px 10px !important;
+                display: flex !important;
+                flex-wrap: wrap !important;
+            }
+
+            .filter-sheet-body .filter-field {
+                width: 50% !important;
+                max-width: 50% !important;
+                flex: 0 0 50% !important;
+                padding: 0 6px !important;
+                margin-bottom: 12px !important;
+                box-sizing: border-box !important;
+            }
+
+            .filter-sheet-body .select2-container,
+            .filter-sheet-body .form-control {
+                width: 100% !important;
+                max-width: 100% !important;
+            }
+
+            .filter-sheet-body .filter-field[data-label]::before {
+                content: attr(data-label);
+                display: block;
+                font-size: 12px;
+                font-weight: 600;
+                color: #3b3f49;
+                margin-bottom: 4px;
+            }
+
+            .filter-sheet-footer {
+                display: flex !important;
+                gap: 10px !important;
+                padding: 12px 16px !important;
+                border-top: 1px solid #eee !important;
+            }
+
+            .filter-sheet-footer button {
+                flex: 1 !important;
+                height: 40px !important;
+                border: none !important;
+                border-radius: 20px !important;
+                font-weight: 600 !important;
+            }
+
+            .btn-fs-clear {
+                background: #eef0f4 !important;
+                color: #3b3f49 !important;
+            }
+
+            .btn-fs-apply {
+                background: #ea5455 !important;
+                color: #fff !important;
+            }
+
+            .summary-badges-row {
+                display: flex !important;
+                flex-direction: row !important;
+                flex-wrap: nowrap !important;
+                align-items: stretch !important;
+                gap: 5px !important;
+                width: 100% !important;
+                padding: 4px 0 6px !important;
+                margin-top: 6px !important;
+            }
+
+            .summary-badges-group {
+                display: flex !important;
+                flex: 1 1 0 !important;
+                min-width: 0 !important;
+                flex-wrap: nowrap !important;
+                gap: 4px !important;
+            }
+
+            .summary-badge-box {
+                flex: 1 1 0 !important;
+                min-width: 0 !important;
+                height: auto !important;
+                display: flex !important;
+                flex-direction: column !important;
+                align-items: flex-start !important;
+                justify-content: center !important;
+                gap: 1px !important;
+                padding: 5px 6px !important;
+                font-size: 8.5px !important;
+                line-height: 1.2 !important;
+                border-radius: 6px !important;
+            }
+
+            .summary-badge-box span {
+                margin-left: 0 !important;
+                font-size: 10.5px !important;
+                white-space: nowrap !important;
+                overflow: hidden !important;
+                text-overflow: ellipsis !important;
+                max-width: 100% !important;
+            }
+
+            .summary-export-group {
+                flex: 0 0 auto !important;
+                display: flex !important;
+                flex-direction: row !important;
+                align-items: center !important;
+                gap: 4px !important;
+            }
+
+            .summary-export-group .btn {
+                min-width: 0 !important;
+                width: 30px !important;
+                height: 34px !important;
+                padding: 0 !important;
+                display: inline-flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                border-radius: 6px !important;
+            }
+
+            .summary-export-group .btn i {
+                font-size: 13px !important;
+                margin: 0 !important;
+            }
+
+            .summary-export-group .export-text {
+                display: none !important;
+            }
+
+            .table-responsive,
+            .table-scroll-top {
+                display: none !important;
+            }
+
+            #mobile-order-container.mobile-order-card {
+                display: grid !important;
+                margin-top: 0 !important;
+            }
+        }
+
+        @media screen and (min-width: 768px) and (max-width: 1035.98px) {
+            .filter-sheet {
+                max-width: 600px !important;
+                left: 50% !important;
+                right: auto !important;
+                transform: translate(-50%, 100%) !important;
+                width: 100% !important;
+            }
+
+            .filter-sheet.show {
+                transform: translate(-50%, 0) !important;
+            }
+
+            #mobile-order-container.mobile-order-card {
+                grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+                gap: 12px !important;
+            }
+        }
+
+        @media screen and (max-width: 767.98px) {
+            .filter-sheet {
+                left: 0 !important;
+                right: 0 !important;
+                width: 100% !important;
+                transform: translateY(100%) !important;
+            }
+
+            .filter-sheet.show {
+                transform: translateY(0) !important;
+            }
+
+            #mobile-order-container.mobile-order-card {
+                grid-template-columns: 1fr !important;
+                gap: 10px !important;
+            }
+        }
+
+        .mo-card {
+            background: #fff;
+            border: 1px solid #eef0f4;
+            border-radius: 10px;
+            padding: 12px 14px;
+            margin-bottom: 0;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        .mo-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 4px;
+        }
+
+        .mo-bill-no {
+            font-size: 14px;
+            font-weight: 700;
+            color: #1b2850;
+        }
+
+        .mo-amount-value {
+            font-size: 14px;
+            font-weight: 700;
+            color: #1b2850;
+        }
+
+        .mo-mid {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            font-size: 11px;
+            color: #6c757d;
+            margin-bottom: 10px;
+        }
+
+        .mo-vendor {
+            font-weight: 500;
+            color: #555;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 60%;
+            text-transform: capitalize;
+        }
+
+        .mo-date {
+            color: #777;
+            white-space: nowrap;
+        }
+
+        .mo-bottom {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            padding-top: 4px;
+        }
+
+        .mo-bottom-left {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .mo-due-text {
+            font-size: 11px;
+            font-weight: 600;
+            color: #ea5455;
+            white-space: nowrap;
+        }
+
+        .mo-badge {
+            font-size: 10px;
+            font-weight: 700;
+            padding: 2px 6px;
+            border-radius: 4px;
+            text-transform: capitalize;
+            white-space: nowrap;
+        }
+
+        .mo-badge.sale-unpaid { background: #ffebee; color: #d32f2f; }
+        .mo-badge.sale-paid { background: #e8f5e9; color: #2e7d32; }
+        .mo-badge.sale-partial { background: #fff8e1; color: #f57c00; }
+
+        .mo-pay-btn {
+            background: #1b2850 !important;
+            border-color: #1b2850 !important;
+            color: #fff !important;
+            padding: 2px 8px !important;
+            font-size: 11px !important;
+            font-weight: 600 !important;
+            border-radius: 4px !important;
+            line-height: 1.4 !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            cursor: pointer !important;
+        }
+
+        .mo-actions {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        :root[data-theme="dark"] .filter-sheet {
+            background: #1e293b !important;
+            color: #f8fafc !important;
+        }
+
+        :root[data-theme="dark"] .filter-sheet-header {
+            border-bottom-color: rgba(255, 255, 255, 0.1) !important;
+            color: #f8fafc !important;
+        }
+
+        :root[data-theme="dark"] .filter-sheet-footer {
+            border-top-color: rgba(255, 255, 255, 0.1) !important;
+        }
+
+        :root[data-theme="dark"] .filter-sheet-body .filter-field[data-label]::before {
+            color: #cbd5e1 !important;
+        }
+
+        :root[data-theme="dark"] .btn-fs-clear {
+            background: #334155 !important;
+            color: #cbd5e1 !important;
+        }
+
+        :root[data-theme="dark"] .mo-card {
+            background: #0f172a !important;
+            border-color: rgba(255, 255, 255, 0.12) !important;
+        }
+
+        :root[data-theme="dark"] .mo-bill-no,
+        :root[data-theme="dark"] .mo-amount-value {
+            color: #f8fafc !important;
+        }
+
+        :root[data-theme="dark"] .mo-vendor,
+        :root[data-theme="dark"] .mo-date {
+            color: #cbd5e1 !important;
+        }
     </style>
     @if (session('error'))
         <div class="alert alert-danger" id="error-message">
@@ -836,82 +1296,100 @@
                 <div class="custom-filter-section mb-3">
                     <div class="row w-100 align-items-center filter-row mb-3" style="margin-left: 0; margin-right: 0;">
                         <!-- Search -->
-                        <div class="col-lg-2 col-md-4 col-sm-6 col-12 mb-2">
+                        <div class="col-lg-2 col-md-4 col-sm-6 col-12 mb-2 filter-field filter-search">
                             <div class="search-set w-100">
                                 <div class="search-input d-flex align-items-center">
                                     <a class="btn btn-searchset" style="padding: 0 10px;">
                                         <img src="{{ env('ImagePath') . 'admin/assets/img/icons/search-white.svg' }}" alt="img">
                                     </a>
                                     <input type="text" id="search-input" class="form-control form-control-sm" placeholder="Search...">
+                                    <button type="button" id="openFilterSheet" class="mobile-filter-btn" aria-label="Filters">
+                                        <i class="fas fa-filter"></i>
+                                    </button>
                                 </div>
                             </div>
                         </div>
 
-                        <!-- Month Filter -->
-                        <div class="col-lg-2 col-md-4 col-sm-6 col-6 mb-2">
-                            <select id="filter-month" class="form-control form-control-sm">
-                                <option value="all">All Months</option>
-                                <option value="01">January</option>
-                                <option value="02">February</option>
-                                <option value="03">March</option>
-                                <option value="04">April</option>
-                                <option value="05">May</option>
-                                <option value="06">June</option>
-                                <option value="07">July</option>
-                                <option value="08">August</option>
-                                <option value="09">September</option>
-                                <option value="10">October</option>
-                                <option value="11">November</option>
-                                <option value="12">December</option>
-                            </select>
-                        </div>
+                        <!-- Filter sheet start -->
+                        <div class="filter-sheet-overlay" id="filterSheetOverlay"></div>
+                        <div class="filter-sheet" id="filterSheet">
+                            <div class="filter-sheet-header">
+                                <span>Filter By</span>
+                                <button type="button" id="closeFilterSheet" class="filter-sheet-close">&times;</button>
+                            </div>
+                            <div class="filter-sheet-body row w-100 m-0">
 
-                        <!-- Year Filter -->
-                        <div class="col-lg-2 col-md-4 col-sm-6 col-6 mb-2">
-                            <select id="filter-year" class="form-control form-control-sm">
-                                <option value="all">All Year</option>
-                            </select>
-                        </div>
+                                <!-- Month Filter -->
+                                <div class="col-lg-2 col-md-4 col-sm-6 col-6 mb-2 filter-field" data-label="Month">
+                                    <select id="filter-month" class="form-control form-control-sm">
+                                        <option value="all">All Months</option>
+                                        <option value="01">January</option>
+                                        <option value="02">February</option>
+                                        <option value="03">March</option>
+                                        <option value="04">April</option>
+                                        <option value="05">May</option>
+                                        <option value="06">June</option>
+                                        <option value="07">July</option>
+                                        <option value="08">August</option>
+                                        <option value="09">September</option>
+                                        <option value="10">October</option>
+                                        <option value="11">November</option>
+                                        <option value="12">December</option>
+                                    </select>
+                                </div>
 
-                        <!-- Financial Year Filter -->
-                        <div class="col-lg-2 col-md-4 col-sm-6 col-6 mb-2">
-                            <select id="filter-financial-year" class="form-control form-control-sm">
-                                <option value="all">All Financial Year</option>
-                            </select>
-                        </div>
+                                <!-- Year Filter -->
+                                <div class="col-lg-2 col-md-4 col-sm-6 col-6 mb-2 filter-field" data-label="Year">
+                                    <select id="filter-year" class="form-control form-control-sm">
+                                        <option value="all">All Year</option>
+                                    </select>
+                                </div>
 
-                        <!-- Date -->
-                        <div class="col-lg-2 col-md-4 col-sm-6 col-6 mb-2">
-                            <input type="text" id="filter-date" placeholder="Date" class="datetimepicker form-control form-control-sm w-100">
-                        </div>
+                                <!-- Financial Year Filter -->
+                                <div class="col-lg-2 col-md-4 col-sm-6 col-6 mb-2 filter-field" data-label="Financial Year">
+                                    <select id="filter-financial-year" class="form-control form-control-sm">
+                                        <option value="all">All Financial Year</option>
+                                    </select>
+                                </div>
 
-                        <!-- Select Vendor -->
-                        <div class="col-lg-2 col-md-4 col-sm-6 col-12 mb-2">
-                            <select id="filter-customer" class="form-control form-control-sm">
-                                <option value="">-- Select Vendor --</option>
-                            </select>
+                                <!-- Date -->
+                                <div class="col-lg-2 col-md-4 col-sm-6 col-6 mb-2 filter-field" data-label="Date">
+                                    <input type="text" id="filter-date" placeholder="Date" class="datetimepicker form-control form-control-sm w-100">
+                                </div>
+
+                                <!-- Select Vendor -->
+                                <div class="col-lg-2 col-md-4 col-sm-6 col-12 mb-2 filter-field" data-label="Vendor">
+                                    <select id="filter-customer" class="form-control form-control-sm">
+                                        <option value="">-- Select Vendor --</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="filter-sheet-footer">
+                                <button type="button" id="clearFilterSheet" class="btn-fs-clear">Clear</button>
+                                <button type="button" id="applyFilterSheet" class="btn-fs-apply">Apply</button>
+                            </div>
                         </div>
                     </div>
 
                     <!-- Totals and Export Row -->
-                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 px-3">
-                        <div class="d-flex align-items-center gap-2 flex-wrap">
-                            <div class="p-1 px-3 border rounded text-danger" style="border-color: #ffcccb !important; background-color: #fff0f0; font-weight: 600; border-radius: 5px; height: 32px; display: flex; align-items: center; font-size: 13px;">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 px-3 summary-badges-row">
+                        <div class="d-flex align-items-center gap-2 flex-wrap summary-badges-group">
+                            <div class="p-1 px-3 border rounded text-danger summary-badge-box pending" style="border-color: #ffcccb !important; background-color: #fff0f0; font-weight: 600; border-radius: 5px; height: 32px; display: flex; align-items: center; font-size: 13px;">
                                 Total Pending: <span id="sum-pending" style="margin-left: 5px; color: #ea5455; font-weight: 700;">₹0.00</span>
                             </div>
-                            <div class="p-1 px-3 border rounded text-success" style="border-color: #c3e6cb !important; background-color: #f6ffed; font-weight: 600; border-radius: 5px; height: 32px; display: flex; align-items: center; font-size: 13px;">
+                            <div class="p-1 px-3 border rounded text-success summary-badge-box paid" style="border-color: #c3e6cb !important; background-color: #f6ffed; font-weight: 600; border-radius: 5px; height: 32px; display: flex; align-items: center; font-size: 13px;">
                                 Total Paid: <span id="sum-paid" style="margin-left: 5px; color: #28c76f; font-weight: 700;">₹0.00</span>
                             </div>
-                            <div class="p-1 px-3 border rounded text-warning" style="border-color: #ffe58f !important; background-color: #fffbe6; font-weight: 600; border-radius: 5px; height: 32px; display: flex; align-items: center; font-size: 13px;">
+                            <div class="p-1 px-3 border rounded text-warning summary-badge-box total" style="border-color: #ffe58f !important; background-color: #fffbe6; font-weight: 600; border-radius: 5px; height: 32px; display: flex; align-items: center; font-size: 13px;">
                                 Total: <span id="sum-total" style="margin-left: 5px; color: #ff9f43; font-weight: 700;">₹0.00</span>
                             </div>
                         </div>
-                        <div class="d-flex gap-2">
+                        <div class="d-flex gap-2 summary-export-group">
                             <button id="exportAllChallan" class="btn btn-sm text-white d-flex align-items-center gap-1" style="background-color: #28c76f; border-color: #28c76f; padding: 4px 12px; font-weight: 600; border-radius: 5px; height: 32px; font-size: 13px;">
-                                <i class="fas fa-file-excel"></i> Excel
+                                <i class="fas fa-file-excel"></i><span class="export-text"> Excel</span>
                             </button>
                             <button id="exportPdf" class="btn btn-sm text-white d-flex align-items-center gap-1" style="background-color: #ea5455; border-color: #ea5455; padding: 4px 12px; font-weight: 600; border-radius: 5px; height: 32px; font-size: 13px;">
-                                <i class="fas fa-file-pdf"></i> PDF
+                                <i class="fas fa-file-pdf"></i><span class="export-text"> PDF</span>
                             </button>
                         </div>
                     </div>
@@ -2310,6 +2788,112 @@
                     `;
                 }
 
+                function renderMobilePurchases(purchases, currencySymbol, currencyPosition) {
+                    const container = $('#mobile-order-container');
+                    container.html('');
+
+                    if (!purchases || purchases.length === 0) {
+                        container.html('<div class="text-center p-4">No purchases found</div>');
+                        return;
+                    }
+
+                    const fmt = (v) => {
+                        const n = formatCurrency(v || 0);
+                        return currencyPosition === 'right' ? n + currencySymbol : currencySymbol + n;
+                    };
+
+                    purchases.forEach(function(o) {
+                        const payStatus = String(o.payment_status || '').toLowerCase();
+                        const remaining = parseFloat(o.remaining_amount || 0);
+
+                        let badgeHtml = '';
+                        if (parseFloat(o.extra_paid || 0) > 0) {
+                            badgeHtml = `<span class="mo-badge sale-partial">Extra Paid: ${fmt(o.extra_paid)}</span>`;
+                        } else if (payStatus === 'completed' || payStatus === 'paid') {
+                            badgeHtml = '<span class="mo-badge sale-paid">Completed</span>';
+                        } else if (payStatus === 'partially' || payStatus === 'partial') {
+                            badgeHtml = '<span class="mo-badge sale-partial">Partial</span>';
+                        } else {
+                            badgeHtml = '<span class="mo-badge sale-unpaid">Pending</span>';
+                        }
+
+                        let payBtnHtml = '';
+                        if (remaining > 0) {
+                            payBtnHtml = `<button type="button" class="btn btn-sm make-payment-btn mo-pay-btn"
+                                data-bs-toggle="modal"
+                                data-bs-target="#makePaymentModal"
+                                data-id="${o.id}"
+                                data-amount="${o.remaining_amount}"
+                                data-method="${o.payment_mode || ''}"
+                                data-total-amount="${o.grand_total || 0}"
+                                data-remaining-amount="${o.remaining_amount}"
+                                data-return-amount="${o.total_return || 0}">Pay</button>`;
+                        }
+
+                        const purchaseDateTime = formatDate(o.invoice_date || o.date || o.created_at);
+                        const billNo = o.invoice_number || o.bill_no || 'N/A';
+                        const vendorName = o.vendor_name || 'N/A';
+
+                        const cardHtml = `
+                            <div class="mo-card" data-purchase-id="${o.id}">
+                                <div class="mo-top">
+                                    <a href="/purchase-view/${o.id}" class="mo-bill-no" style="text-decoration:none;">${billNo}</a>
+                                    <div class="mo-amount-value">${fmt(o.grand_total || 0)}</div>
+                                </div>
+
+                                <div class="mo-mid">
+                                    <div class="mo-vendor">${vendorName}</div>
+                                    <div class="mo-date">${purchaseDateTime}</div>
+                                </div>
+
+                                <div class="mo-bottom">
+                                    <div class="mo-bottom-left">
+                                        ${badgeHtml}
+                                        ${remaining > 0 ? `<span class="mo-due-text">Due: ${fmt(remaining)}</span>` : ''}
+                                        ${payBtnHtml}
+                                    </div>
+                                    <div class="mo-actions">
+                                        ${actionLinks(o)}
+                                    </div>
+                                </div>
+                            </div>
+                        `;
+                        container.append(cardHtml);
+                    });
+                }
+
+                // Bottom-sheet filter handlers (mobile/tablet)
+                const $fSheet = $('#filterSheet');
+                const $fOverlay = $('#filterSheetOverlay');
+
+                function openFilterSheet() {
+                    $fSheet.addClass('show');
+                    $fOverlay.addClass('show');
+                    $('body').css('overflow', 'hidden');
+                }
+
+                function closeFilterSheet() {
+                    $fSheet.removeClass('show');
+                    $fOverlay.removeClass('show');
+                    $('body').css('overflow', '');
+                }
+
+                $('#openFilterSheet').off('click').on('click', openFilterSheet);
+                $('#closeFilterSheet, #filterSheetOverlay').off('click').on('click', closeFilterSheet);
+
+                $('#applyFilterSheet').off('click').on('click', function() {
+                    closeFilterSheet();
+                    loadPurchases(1);
+                });
+
+                $('#clearFilterSheet').off('click').on('click', function() {
+                    $('#filter-month, #filter-year, #filter-financial-year').val('all').trigger('change.select2');
+                    $('#filter-customer').val('').trigger('change.select2');
+                    $('#filter-date').val('');
+                    closeFilterSheet();
+                    loadPurchases(1);
+                });
+
                 window.loadPurchases = function(page = 1) {
                     const rawDate = $('#filter-date').val();
                     const [day, month, year] = rawDate ? rawDate.split('-') : [null, null, null];
@@ -2452,6 +3036,8 @@
 
                                 // Update global purchaseTable reference
                                 purchaseTable = $tbl.DataTable();
+
+                                renderMobilePurchases(res.data, currencySymbol, currencyPosition);
 
                                 if (!res.data || res.data.length === 0) {
                                     $('.pagination-controls').hide();
