@@ -1104,12 +1104,21 @@
             justify-content: space-between;
         }
 
+        .mo-field-label {
+            display: block;
+            font-size: 9.5px;
+            font-weight: 600;
+            color: #64748b;
+            line-height: 1.15;
+            margin-bottom: 2px;
+        }
+
         .mo-top {
             display: flex;
             justify-content: space-between;
-            align-items: center;
+            align-items: flex-start;
             gap: 8px;
-            margin-bottom: 4px;
+            margin-bottom: 6px;
         }
 
         .mo-bill-no {
@@ -1135,12 +1144,11 @@
         }
 
         .mo-vendor {
-            font-weight: 500;
-            color: #555;
+            font-weight: 600;
+            color: #334155;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
-            max-width: 60%;
             text-transform: capitalize;
         }
 
@@ -1240,6 +1248,10 @@
         :root[data-theme="dark"] .mo-vendor,
         :root[data-theme="dark"] .mo-date {
             color: #cbd5e1 !important;
+        }
+
+        :root[data-theme="dark"] .mo-field-label {
+            color: #94a3b8 !important;
         }
     </style>
     @if (session('error'))
@@ -2830,6 +2842,10 @@
                                 data-return-amount="${o.total_return || 0}">Pay</button>`;
                         }
 
+                        const purchaseStatusText = String(o.purchase_status || o.status || 'N/A');
+                        const purchaseStatusPositive = ['paid', 'completed', 'delivered', 'success'].includes(purchaseStatusText.toLowerCase());
+                        const purchaseStatusBadge = `<span class="mo-badge ${purchaseStatusPositive ? 'sale-paid' : 'sale-unpaid'}">${purchaseStatusText}</span>`;
+
                         const purchaseDateTime = formatDate(o.invoice_date || o.date || o.created_at);
                         const billNo = o.invoice_number || o.bill_no || 'N/A';
                         const vendorName = o.vendor_name || 'N/A';
@@ -2837,23 +2853,47 @@
                         const cardHtml = `
                             <div class="mo-card" data-purchase-id="${o.id}">
                                 <div class="mo-top">
-                                    <a href="/purchase-view/${o.id}" class="mo-bill-no" style="text-decoration:none;">${billNo}</a>
-                                    <div class="mo-amount-value">${fmt(o.grand_total || 0)}</div>
+                                    <div style="min-width:0;">
+                                        <span class="mo-field-label">Invoice Number</span>
+                                        <a href="/purchase-view/${o.id}" class="mo-bill-no" style="text-decoration:none;">${billNo}</a>
+                                    </div>
+                                    <div style="text-align:right;">
+                                        <span class="mo-field-label">Grand Total</span>
+                                        <div class="mo-amount-value">${fmt(o.grand_total || 0)}</div>
+                                    </div>
                                 </div>
 
                                 <div class="mo-mid">
-                                    <div class="mo-vendor">${vendorName}</div>
-                                    <div class="mo-date">${purchaseDateTime}</div>
+                                    <div style="min-width:0; flex:1 1 auto;">
+                                        <span class="mo-field-label">Vendor Name</span>
+                                        <div class="mo-vendor">${vendorName}</div>
+                                    </div>
+                                    <div style="text-align:right; flex-shrink:0;">
+                                        <span class="mo-field-label">Date</span>
+                                        <div class="mo-date">${purchaseDateTime}</div>
+                                    </div>
                                 </div>
 
                                 <div class="mo-bottom">
-                                    <div class="mo-bottom-left">
-                                        ${badgeHtml}
-                                        ${remaining > 0 ? `<span class="mo-due-text">Due: ${fmt(remaining)}</span>` : ''}
-                                        ${payBtnHtml}
+                                    <div class="mo-bottom-left" style="gap: 10px;">
+                                        <div>
+                                            <span class="mo-field-label">Purchase Status</span>
+                                            ${purchaseStatusBadge}
+                                        </div>
+                                        <div>
+                                            <span class="mo-field-label">Payment Status</span>
+                                            <div class="d-flex align-items-center gap-1 flex-wrap">
+                                                ${badgeHtml}
+                                                ${remaining > 0 ? `<span class="mo-due-text">Due: ${fmt(remaining)}</span>` : ''}
+                                                ${payBtnHtml}
+                                            </div>
+                                        </div>
                                     </div>
-                                    <div class="mo-actions">
-                                        ${actionLinks(o)}
+                                    <div style="text-align:right;">
+                                        <span class="mo-field-label">Action</span>
+                                        <div class="mo-actions" style="justify-content:flex-end;">
+                                            ${actionLinks(o)}
+                                        </div>
                                     </div>
                                 </div>
                             </div>
