@@ -84,9 +84,9 @@ class PlanController extends Controller
         return redirect()->route('plans.planlist')->with('success', 'Plan deleted successfully.');
     }
 
-    public function myplan()
+    public function myplan(Request $request)
     {
-        $user = auth()->user();
+        $user = auth()->user() ?: ($request->filled('email') ? \App\Models\User::where('email', trim((string) $request->input('email')))->first() : null);
         $plan = $user->getActivePlan();
 
         if (!$plan) {
@@ -120,11 +120,19 @@ class PlanController extends Controller
             $needsUpdate = false;
             $updateData = [];
 
+            $effectiveEndDate = $tenantExpiry ?: $currentEndDate;
+            $originalStartDate = !empty($sourceData['original_start_date']) ? \Carbon\Carbon::parse($sourceData['original_start_date'])->format('Y-m-d') : null;
+
             if ($tenantExpiry && $currentEndDate !== $tenantExpiry) {
                 $updateData['end_date'] = $tenantExpiry;
                 $needsUpdate = true;
             }
-            if ($tenantStart && $currentStartDate !== $tenantStart) {
+            if (
+                $tenantStart
+                && $currentStartDate !== $tenantStart
+                && (!$effectiveEndDate || $tenantStart < $effectiveEndDate)
+                && !($originalStartDate && $tenantStart === $originalStartDate && $currentStartDate && $currentStartDate > $originalStartDate && (!$effectiveEndDate || $currentStartDate < $effectiveEndDate))
+            ) {
                 $updateData['start_date'] = $tenantStart;
                 $needsUpdate = true;
             }
@@ -146,7 +154,8 @@ class PlanController extends Controller
             }
 
             // Sync total_amount and GST details from Central Admin (both With GST and Without GST)
-            $isSourceWithGst = false;
+            $hasExplicitSyncGst = isset($sourceData['is_gst']) || !empty($sourceData['gst_type']);
+            $isSourceWithGst = (bool) $plan->hasGst();
             if (isset($sourceData['is_gst'])) {
                 $rawGst = $sourceData['is_gst'];
                 $isSourceWithGst = ($rawGst === 1 || $rawGst === true || $rawGst === '1' || strtolower((string)$rawGst) === 'true' || strtolower((string)$rawGst) === 'withgst');
@@ -155,28 +164,43 @@ class PlanController extends Controller
             }
 
             $sourceGstType = $isSourceWithGst ? 'withGst' : 'withoutGst';
-            $sourceGstRate = $isSourceWithGst ? (float)($sourceData['gst_rate'] ?? ($sourceData['gst_percentage'] ?? 0)) : 0.0;
-            $sourceTaxAmount = $isSourceWithGst ? (float)($sourceData['tax_amount'] ?? ($sourceData['gst_amount'] ?? 0)) : 0.0;
+            $sourceGstRate = $isSourceWithGst
+                ? (float)($sourceData['gst_rate'] ?? ($sourceData['gst_percentage'] ?? ($plan->gst_rate ?? ($plan->gst_percentage ?? ($tenant['gst_rate'] ?? 18)))))
+                : 0.0;
+            if ($isSourceWithGst && $sourceGstRate <= 0) {
+                $sourceGstRate = 18.0;
+            }
             $sourceBaseAmount = !empty($sourceData['base_amount']) ? (float)$sourceData['base_amount'] : (float)($sourceData['amount'] ?? 0);
-            $sourceTotalAmount = !empty($sourceData['total_amount']) ? (float)$sourceData['total_amount'] : ($isSourceWithGst ? ($sourceBaseAmount + $sourceTaxAmount) : $sourceBaseAmount);
+            $sourceTaxAmount = $isSourceWithGst ? (float)($sourceData['tax_amount'] ?? ($sourceData['gst_amount'] ?? 0)) : 0.0;
+            $sourceTotalAmount = !empty($sourceData['total_amount']) ? (float)$sourceData['total_amount'] : 0.0;
+            if ($isSourceWithGst && $sourceTaxAmount <= 0 && $sourceBaseAmount > 0) {
+                if ($sourceTotalAmount > $sourceBaseAmount) {
+                    $sourceTaxAmount = round($sourceTotalAmount - $sourceBaseAmount, 2);
+                } elseif ($sourceGstRate > 0) {
+                    $sourceTaxAmount = round(($sourceBaseAmount * $sourceGstRate) / 100, 2);
+                }
+            }
+            if ($sourceTotalAmount <= 0) {
+                $sourceTotalAmount = $isSourceWithGst ? round($sourceBaseAmount + $sourceTaxAmount, 2) : $sourceBaseAmount;
+            }
             if ($sourceTotalAmount <= 0 && $sourceBaseAmount > 0) {
                 $sourceTotalAmount = $sourceBaseAmount;
             }
 
-            if ((bool)$plan->is_gst !== $isSourceWithGst) {
+            if ($hasExplicitSyncGst && (bool)$plan->is_gst !== $isSourceWithGst) {
                 $updateData['is_gst'] = $isSourceWithGst ? 1 : 0;
                 $needsUpdate = true;
             }
-            if ($plan->gst_type !== $sourceGstType) {
+            if ($hasExplicitSyncGst && $plan->gst_type !== $sourceGstType) {
                 $updateData['gst_type'] = $sourceGstType;
                 $needsUpdate = true;
             }
-            if (abs((float)($plan->gst_rate ?? 0) - $sourceGstRate) > 0.01) {
+            if (($hasExplicitSyncGst || $isSourceWithGst) && abs((float)($plan->gst_rate ?? 0) - $sourceGstRate) > 0.01) {
                 $updateData['gst_rate'] = $sourceGstRate;
                 $updateData['gst_percentage'] = $sourceGstRate;
                 $needsUpdate = true;
             }
-            if (abs((float)($plan->tax_amount ?? 0) - $sourceTaxAmount) > 0.01) {
+            if (($hasExplicitSyncGst || $sourceTaxAmount > 0) && abs((float)($plan->tax_amount ?? 0) - $sourceTaxAmount) > 0.01) {
                 $updateData['tax_amount'] = $sourceTaxAmount;
                 $updateData['gst_amount'] = $sourceTaxAmount;
                 $needsUpdate = true;
@@ -191,32 +215,22 @@ class PlanController extends Controller
                 $updateData['total_amount'] = $sourceTotalAmount;
                 $needsUpdate = true;
             }
-            if ($isSourceWithGst && !empty($sourceData['gst_number']) && $plan->gst_number !== $sourceData['gst_number']) {
+            if ($hasExplicitSyncGst && $isSourceWithGst && !empty($sourceData['gst_number']) && $plan->gst_number !== $sourceData['gst_number']) {
                 $updateData['gst_number'] = $sourceData['gst_number'];
                 $needsUpdate = true;
-            } elseif (!$isSourceWithGst && !empty($plan->gst_number)) {
+            } elseif ($hasExplicitSyncGst && !$isSourceWithGst && !empty($plan->gst_number)) {
                 $updateData['gst_number'] = null;
                 $needsUpdate = true;
             }
-            if ($isSourceWithGst && !empty($sourceData['state']) && $plan->state !== $sourceData['state']) {
+            if ($hasExplicitSyncGst && $isSourceWithGst && !empty($sourceData['state']) && $plan->state !== $sourceData['state']) {
                 $updateData['state'] = $sourceData['state'];
                 $needsUpdate = true;
-            } elseif (!$isSourceWithGst && !empty($plan->state)) {
+            } elseif ($hasExplicitSyncGst && !$isSourceWithGst && !empty($plan->state)) {
                 $updateData['state'] = null;
                 $needsUpdate = true;
             }
-            if (!empty($sourceData['renewal_amount'])) {
-                $candidateRenewal = (float) $sourceData['renewal_amount'];
-                // Never sync a GST-inclusive total as the pre-GST renewal_price
-                if ($isSourceWithGst && $sourceGstRate > 0 && $sourceBaseAmount > 0 && $sourceTotalAmount > $sourceBaseAmount && abs($candidateRenewal - $sourceTotalAmount) < 0.01) {
-                    $candidateRenewal = $sourceBaseAmount;
-                }
-                if (abs((float)($plan->renewal_price ?? 0) - $candidateRenewal) > 0.01) {
-                    $updateData['renewal_price'] = $candidateRenewal;
-                    $needsUpdate = true;
-                }
-            } elseif ($sourceBaseAmount > 0 && $isSourceWithGst && $sourceTotalAmount > $sourceBaseAmount && abs((float)($plan->renewal_price ?? 0) - $sourceTotalAmount) < 0.01) {
-                $updateData['renewal_price'] = $sourceBaseAmount;
+            if (!empty($sourceData['renewal_amount']) && abs((float)($plan->renewal_price ?? 0) - (float)$sourceData['renewal_amount']) > 0.01) {
+                $updateData['renewal_price'] = (float)$sourceData['renewal_amount'];
                 $needsUpdate = true;
             }
 
@@ -279,39 +293,82 @@ class PlanController extends Controller
         }
 
 
-        // Calculate accurate pre-GST base renewal price and GST
-        $isRenewalWithGst = (bool) (
-            $plan->hasGst()
-            || (!empty($tenant['is_gst']))
-            || (strtolower(str_replace('_', '', (string)($plan->gst_type ?? ''))) === 'withgst')
-            || (strtolower(str_replace('_', '', (string)($tenant['gst_type'] ?? ''))) === 'withgst')
-        );
+        $adminService = $adminService ?? app(\App\Services\AdminProductService::class);
+        $transactions = $adminService->getTransactionHistory($user);
 
-        $rawGstRate = $sourceData['gst_rate'] ?? ($sourceData['gst_percentage'] ?? ($plan->gst_rate ?? ($tenant['gst_rate'] ?? ($tenant['gst_percentage'] ?? null))));
-        $renewalGstRate = $isRenewalWithGst ? (float) ($rawGstRate !== null ? $rawGstRate : 18.0) : 0.0;
-
-        $baseRenewalPrice = (float)($renewalSchedule['unit_renewal_price'] ?? 0);
-
-        if ($baseRenewalPrice <= 0) {
-            try {
-                $adminService = app(\App\Services\AdminProductService::class);
-                $planDetails = $adminService->getPlanDetails($user->email, request()->getHost());
-                if (!empty($planDetails['renewal_amount']) && (float)$planDetails['renewal_amount'] > 0) {
-                    $baseRenewalPrice = (float)$planDetails['renewal_amount'];
-                }
-            } catch (\Throwable $e) {}
+        if (empty($paymentHistory) && !empty($transactions)) {
+            $paymentHistory = $transactions;
         }
 
+        // Calculate accurate renewal price with GST
+        $baseRenewalPrice = 0.0;
+        try {
+            $planDetails = $adminService->getPlanDetails($user->email, request()->getHost());
+            if (!empty($planDetails['renewal_amount']) && (float)$planDetails['renewal_amount'] > 0) {
+                $baseRenewalPrice = (float)$planDetails['renewal_amount'];
+            }
+        } catch (\Throwable $e) {}
+
         if ($baseRenewalPrice <= 0) {
-            if (!empty($plan->base_amount) && (float)$plan->base_amount > 0) {
-                $baseRenewalPrice = (float)$plan->base_amount;
-            } elseif (!empty($plan->renewal_price) && (float)$plan->renewal_price > 0) {
+            if (!empty($plan->renewal_price) && (float)$plan->renewal_price > 0) {
                 $baseRenewalPrice = (float)$plan->renewal_price;
             } elseif (!empty($tenant['renewal_amount']) && (float)$tenant['renewal_amount'] > 0) {
                 $baseRenewalPrice = (float)$tenant['renewal_amount'];
+            } elseif (!empty($plan->base_amount) && (float)$plan->base_amount > 0) {
+                $baseRenewalPrice = (float)$plan->base_amount;
             } elseif (!empty($plan->price) && (float)$plan->price > 0) {
                 $baseRenewalPrice = (float)$plan->price;
             }
+        }
+
+        $latestTx = !empty($paymentHistory) && is_array($paymentHistory) ? (array)($paymentHistory[0] ?? []) : [];
+        $hasExplicitSourceGst = !empty($sourceData) && (isset($sourceData['is_gst']) || !empty($sourceData['gst_type']));
+
+        // Apply GST on renewal if client has GST enabled
+        $isRenewalWithGst = $hasExplicitSourceGst
+            ? (bool)($isSourceWithGst ?? false)
+            : (bool) (
+                $plan->hasGst()
+                || (!empty($tenant['is_gst']))
+                || (strtolower(str_replace('_', '', (string)($plan->gst_type ?? ''))) === 'withgst')
+                || (strtolower(str_replace('_', '', (string)($tenant['gst_type'] ?? ''))) === 'withgst')
+                || (strtolower(str_replace('_', '', (string)($latestTx['gst_type'] ?? ''))) === 'withgst')
+                || ((float)($latestTx['tax_amount'] ?? 0) > 0)
+            );
+
+        $renewalGstRate = 0.0;
+        if ($isRenewalWithGst) {
+            foreach ([
+                $sourceData['gst_rate'] ?? null,
+                $sourceData['gst_percentage'] ?? null,
+                $plan->gst_rate ?? null,
+                $plan->gst_percentage ?? null,
+                $tenant['gst_rate'] ?? null,
+                $tenant['gst_percentage'] ?? null,
+                $latestTx['gst_rate'] ?? null,
+            ] as $candidateRate) {
+                if ($candidateRate !== null && (float)$candidateRate > 0) {
+                    $renewalGstRate = (float)$candidateRate;
+                    break;
+                }
+            }
+            if ($renewalGstRate <= 0) {
+                $renewalGstRate = 18.0;
+            }
+        }
+
+        // Prevent double-GST if fallback renewal_amount picked up tax-inclusive total_amount
+        if (
+            $isRenewalWithGst
+            && empty($plan->renewal_price)
+            && empty($sourceData['renewal_amount'])
+            && !empty($plan->base_amount)
+            && (float)$plan->base_amount > 0
+            && !empty($plan->total_amount)
+            && abs($baseRenewalPrice - (float)$plan->total_amount) < 0.01
+            && (float)$plan->total_amount > (float)$plan->base_amount
+        ) {
+            $baseRenewalPrice = (float)$plan->base_amount;
         }
 
         $renewalTaxAmount = ($isRenewalWithGst && $renewalGstRate > 0 && $baseRenewalPrice > 0)
@@ -320,11 +377,80 @@ class PlanController extends Controller
 
         $renewalPrice = $isRenewalWithGst ? round($baseRenewalPrice + $renewalTaxAmount, 2) : $baseRenewalPrice;
 
-        $adminService = app(\App\Services\AdminProductService::class);
-        $transactions = $adminService->getTransactionHistory($user);
+        // Current active plan amount (base, GST, total)
+        $planHasGst = (bool) (
+            $plan->hasGst()
+            || ((float)($plan->tax_amount ?? $plan->gst_amount ?? 0) > 0)
+            || (!$hasExplicitSourceGst && $isRenewalWithGst)
+        );
+        $planGstRate = 0.0;
+        if ($planHasGst) {
+            foreach ([
+                $plan->gst_rate ?? null,
+                $plan->gst_percentage ?? null,
+                $sourceData['gst_rate'] ?? null,
+                $sourceData['gst_percentage'] ?? null,
+                $renewalGstRate ?: null,
+            ] as $candidateRate) {
+                if ($candidateRate !== null && (float)$candidateRate > 0) {
+                    $planGstRate = (float)$candidateRate;
+                    break;
+                }
+            }
+            if ($planGstRate <= 0) {
+                $planGstRate = 18.0;
+            }
+        }
 
-        if (empty($paymentHistory) && !empty($transactions)) {
-            $paymentHistory = $transactions;
+        $rawPlanBase = (float) ($plan->base_amount ?? 0);
+        if ($rawPlanBase <= 0 && !empty($sourceBaseAmount) && $sourceBaseAmount > 0) {
+            $rawPlanBase = (float) $sourceBaseAmount;
+        }
+        $rawPlanPrice = (float) ($plan->price ?? ($plan->final_price ?? 0));
+        $rawPlanTotal = (float) ($plan->total_amount ?? ($plan->total_price ?? 0));
+        if ($rawPlanTotal <= 0 && !empty($sourceTotalAmount) && $sourceTotalAmount > 0) {
+            $rawPlanTotal = (float) $sourceTotalAmount;
+        }
+        $rawPlanTax = (float) ($plan->tax_amount ?? ($plan->gst_amount ?? 0));
+        if ($rawPlanTax <= 0 && !empty($sourceTaxAmount) && $sourceTaxAmount > 0) {
+            $rawPlanTax = (float) $sourceTaxAmount;
+        }
+
+        $planBaseAmount = $rawPlanBase;
+        $planTaxAmount = $rawPlanTax;
+        $planTotalAmount = $rawPlanTotal;
+
+        if ($planBaseAmount <= 0) {
+            if ($planTotalAmount > 0 && $planTaxAmount > 0 && $planTotalAmount > $planTaxAmount) {
+                $planBaseAmount = round($planTotalAmount - $planTaxAmount, 2);
+            } elseif ($rawPlanPrice > 0 && ($planTotalAmount <= 0 || $rawPlanPrice < $planTotalAmount || !$planHasGst)) {
+                $planBaseAmount = $rawPlanPrice;
+            } elseif ($planTotalAmount > 0) {
+                if ($planHasGst && $planGstRate > 0) {
+                    $planBaseAmount = round(($planTotalAmount * 100) / (100 + $planGstRate), 2);
+                    $planTaxAmount = round($planTotalAmount - $planBaseAmount, 2);
+                } else {
+                    $planBaseAmount = $planTotalAmount;
+                }
+            }
+        }
+
+        if ($planHasGst) {
+            if ($planTaxAmount <= 0 && $planBaseAmount > 0) {
+                if ($planTotalAmount > $planBaseAmount) {
+                    $planTaxAmount = round($planTotalAmount - $planBaseAmount, 2);
+                } elseif ($planGstRate > 0) {
+                    $planTaxAmount = round(($planBaseAmount * $planGstRate) / 100, 2);
+                }
+            }
+            if ($planTotalAmount <= $planBaseAmount && $planBaseAmount > 0) {
+                $planTotalAmount = round($planBaseAmount + $planTaxAmount, 2);
+            }
+        } else {
+            $planTaxAmount = 0.0;
+            if ($planTotalAmount <= 0) {
+                $planTotalAmount = $planBaseAmount;
+            }
         }
 
         return view('plans.myplan', compact(
@@ -338,16 +464,21 @@ class PlanController extends Controller
             'renewalTaxAmount',
             'renewalGstRate',
             'isRenewalWithGst',
-            'renewalSchedule'
+            'renewalSchedule',
+            'planHasGst',
+            'planGstRate',
+            'planBaseAmount',
+            'planTaxAmount',
+            'planTotalAmount'
         ));
     }
 
     /**
      * Get transaction history as JSON.
      */
-    public function getTransactions()
+    public function getTransactions(Request $request)
     {
-        $user = auth()->user();
+        $user = auth()->user() ?: ($request->filled('email') ? \App\Models\User::where('email', trim((string) $request->input('email')))->first() : null);
         $adminService = app(\App\Services\AdminProductService::class);
         $transactions = $adminService->getTransactionHistory($user);
 
@@ -407,7 +538,7 @@ class PlanController extends Controller
             'billing_cycle' => 'nullable|string',
         ]);
 
-        $user = auth()->user();
+        $user = auth()->user() ?: ($request->filled('email') ? \App\Models\User::where('email', trim((string) $request->input('email')))->first() : null);
         $amount = (float) $validated['amount'];
 
         // If amount was sent as 0 for renewal, fall back to active plan's price/amount
@@ -521,7 +652,7 @@ class PlanController extends Controller
             'is_free' => 'nullable|boolean',
         ]);
 
-        $user = auth()->user();
+        $user = auth()->user() ?: ($request->filled('email') ? \App\Models\User::where('email', trim((string) $request->input('email')))->first() : null);
 
         // 1. If payment is renewal, complete renewal via AdminProductService across dual databases
         if ($validated['payment_type'] === 'renewal') {
@@ -588,24 +719,28 @@ class PlanController extends Controller
                     $cycle = strtolower(trim((string)$validated['billing_cycle']));
                 }
 
-                $today = \Carbon\Carbon::today();
-                $currentEndDate = ($currentPlan && !empty($currentPlan->end_date)) 
-                    ? \Carbon\Carbon::parse($currentPlan->end_date)->startOfDay() 
+                $today = \Carbon\Carbon::today('Asia/Kolkata');
+                $currentEndDate = ($currentPlan && !empty($currentPlan->end_date))
+                    ? \Carbon\Carbon::parse($currentPlan->end_date, 'Asia/Kolkata')->startOfDay()
                     : null;
 
-                // 1. If currently active (end_date >= today): extend from existing end_date
-                // 2. If expired (end_date < today or null): start from today
                 $isActivePlan = ($currentEndDate && $currentEndDate->greaterThanOrEqualTo($today));
+                $anchorService = app(\App\Services\BillingAnchorService::class);
+                $anchorDay = $currentPlan ? $anchorService->getAnchorDay($currentPlan) : (int) $today->day;
 
-                $renewalStartDate = $isActivePlan
-                    ? $currentEndDate->toDateString()
-                    : $today->toDateString();
+                if ($isActivePlan) {
+                    $renewalStartDate = $currentEndDate->toDateString();
+                } else {
+                    $clampedDay = min($anchorDay, $today->daysInMonth);
+                    $renewalStartDate = $today->copy()->setDay($clampedDay)->toDateString();
+                }
 
-                $baseDateForExpiry = \Carbon\Carbon::parse($renewalStartDate);
-
-                $newEndDate = (str_contains($cycle, 'month')) 
-                    ? $baseDateForExpiry->copy()->addMonth()->toDateString()
-                    : $baseDateForExpiry->copy()->addYear()->toDateString();
+                $newEndDate = $anchorService->stepForwardOneCycle(
+                    \Carbon\Carbon::parse($renewalStartDate, 'Asia/Kolkata'),
+                    $anchorDay,
+                    $cycle,
+                    max(1, (int) $request->input('cycles', 1))
+                )->toDateString();
 
                 if ($currentPlan) {
                     $isPlanWithGst = (bool)($currentPlan->is_gst || strtolower(str_replace('_', '', (string)($currentPlan->gst_type ?? ''))) === 'withgst');
@@ -626,7 +761,6 @@ class PlanController extends Controller
                         'end_date' => $newEndDate,
                         'price' => $renewalBase,
                         'final_price' => $renewalBase,
-                        'renewal_price' => $renewalBase,
                         'base_amount' => $renewalBase,
                         'tax_amount' => $renewalTax,
                         'gst_amount' => $renewalTax,
@@ -718,128 +852,55 @@ class PlanController extends Controller
     public function processRenewalDirect(Request $request)
     {
         $validated = $request->validate([
-            'amount' => 'required|numeric|min:0',
-            'anchor_mode' => 'nullable|string',
-            'new_end_date' => 'nullable|date',
-            'renewal_date' => 'nullable|date',
-            'cycles_count' => 'nullable|integer',
-            'cycles_charged' => 'nullable|integer',
+            'amount'          => 'required|numeric|min:0',
+            'anchor_mode'     => 'nullable|string',
+            'new_end_date'    => 'nullable|date',
+            'renewal_date'    => 'nullable|date',
+            'payment_date'    => 'nullable|date',
+            'cycles_count'    => 'nullable|integer',
+            'cycles_charged'  => 'nullable|integer',
+            'unit_amount'     => 'nullable|numeric',
             'discount_amount' => 'nullable|numeric',
-            'base_amount' => 'nullable|numeric',
-            'tax_amount' => 'nullable|numeric',
-            'total_amount' => 'nullable|numeric',
-            'payment_method' => 'nullable|string',
-            'notes' => 'nullable|string',
+            'base_amount'     => 'nullable|numeric',
+            'tax_amount'      => 'nullable|numeric',
+            'total_amount'    => 'nullable|numeric',
+            'payment_method'  => 'nullable|string',
+            'notes'           => 'nullable|string',
         ]);
 
-        $tenant = tenant();
-        $clientId = $tenant['client_id'] ?? null;
-        $apiUrl = config('tenant.api_url');
-        $superAdminBase = preg_replace('#/api/tenant/?$#i', '', $apiUrl);
+        $user = auth()->user() ?: ($request->filled('email') ? \App\Models\User::where('email', trim((string) $request->input('email')))->first() : null);
+        $today = \Carbon\Carbon::today('Asia/Kolkata');
+        $paymentDate = $request->input('payment_date')
+            ? \Carbon\Carbon::parse($request->input('payment_date'), 'Asia/Kolkata')->toDateString()
+            : ($request->input('renewal_date')
+                ? \Carbon\Carbon::parse($request->input('renewal_date'), 'Asia/Kolkata')->toDateString()
+                : $today->toDateString());
 
-        $today = \Carbon\Carbon::today();
-        $anchorMode = $request->input('anchor_mode', 'keep_anchor_charge_all');
-        $renewalDate = $request->input('renewal_date') ? \Carbon\Carbon::parse($request->input('renewal_date'))->toDateString() : $today->toDateString();
+        $payload = array_merge($request->all(), [
+            'amount'         => (float) $validated['amount'],
+            'payment_date'   => $paymentDate,
+            'payment_method' => $request->input('payment_method', 'Cash'),
+            'is_free'        => ((float) $validated['amount'] <= 0),
+        ]);
 
-        $currentPlan = auth()->user()->getActivePlan()
-            ?? auth()->user()->getLatestPlan()
-            ?? \App\Models\Plan::latest('id')->first();
-
-        $cycle = $currentPlan ? strtolower(trim((string)$currentPlan->duration)) : 'month';
-        $anchorService = app(\App\Services\BillingAnchorService::class);
-        $schedule = $currentPlan ? $anchorService->calculateRenewalSchedule($currentPlan, $today) : null;
-
-        $newEndDate = $request->input('new_end_date')
-            ? \Carbon\Carbon::parse($request->input('new_end_date'))->toDateString()
-            : ($schedule ? $schedule['suggested_end_date'] : $today->copy()->addMonth()->toDateString());
-
-        $anchorDay = ($anchorMode === 'reset_anchor')
-            ? (int)\Carbon\Carbon::parse($renewalDate)->day
-            : ($schedule ? $schedule['billing_anchor_day'] : (int)($currentPlan->billing_anchor_day ?? $today->day));
-
-        // 1. Update local Plan in client DB
-        if ($currentPlan) {
-            $paidTotal = (float)$validated['amount'];
-            $cyclesCharged = max(1, (int)($request->input('cycles_charged') ?? 1));
-            $reqBase = $request->filled('base_amount') ? (float)$request->input('base_amount') : $paidTotal;
-            $reqTax = $request->filled('tax_amount') ? (float)$request->input('tax_amount') : 0.0;
-            $reqUnit = $request->filled('unit_amount') && (float)$request->input('unit_amount') > 0
-                ? (float)$request->input('unit_amount')
-                : ($cyclesCharged > 1 ? round($reqBase / $cyclesCharged, 2) : $reqBase);
-
-            $planUpdates = [
-                'is_active' => 1,
-                'duration' => str_contains($cycle, 'month') ? 'month' : 'year',
-                'end_date' => $newEndDate,
-                'billing_anchor_day' => $anchorDay,
-                'price' => $reqUnit,
-                'final_price' => $reqUnit,
-                'renewal_price' => $reqUnit,
-                'base_amount' => $reqBase,
-                'tax_amount' => $reqTax,
-                'gst_amount' => $reqTax,
-                'total_amount' => $paidTotal,
-                'total_price' => $paidTotal,
-            ];
-
-            if ($anchorMode === 'reset_anchor') {
-                $planUpdates['start_date'] = $renewalDate;
-            } elseif (empty($currentPlan->start_date)) {
-                $planEnd = \Carbon\Carbon::parse($newEndDate);
-                $cycleStart = str_contains($cycle, 'month') ? $planEnd->copy()->subMonth() : $planEnd->copy()->subYear();
-                $planUpdates['start_date'] = $cycleStart->toDateString();
-            }
-
-            $currentPlan->update($planUpdates);
-
-            \App\Models\User::where('role', 'admin')->orWhere('id', auth()->id())->update([
-                'plan_id' => $currentPlan->id,
-            ]);
-        }
-
-        // 2. Synchronize to Super Admin
-        try {
-            \Illuminate\Support\Facades\Http::timeout(10)->post("{$superAdminBase}/api/tenant/record-renewal", [
-                'client_id' => $clientId,
-                'tenant_id' => $tenant['id'] ?? null,
-                'domain' => $tenant['domain'] ?? request()->getHost(),
-                'amount' => (float)$validated['amount'],
-                'base_amount' => (float)($request->input('base_amount') ?? $validated['amount']),
-                'tax_amount' => (float)($request->input('tax_amount') ?? 0),
-                'unit_amount' => (float)($request->input('unit_amount') ?? 0),
-                'discount_amount' => (float)($request->input('discount_amount') ?? 0),
-                'cycles_count' => (int)($request->input('cycles_count') ?? 1),
-                'cycles_charged' => (int)($request->input('cycles_charged') ?? 1),
-                'anchor_mode' => $anchorMode,
-                'start_date' => $currentPlan->start_date ?? $renewalDate,
-                'end_date' => $newEndDate,
-                'renewal_date' => $renewalDate,
-                'payment_method' => $request->input('payment_method', 'Cash'),
-                'notes' => $request->input('notes', 'Direct renewal from client CRM'),
-            ]);
-        } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::warning('processRenewalDirect sync error: ' . $e->getMessage());
-        }
-
-        // 3. Clear tenant host cache
-        if ($tenant && !empty($tenant['domain'])) {
-            app(\App\Services\Tenancy\TenantManager::class)->forgetCachedHost($tenant['domain']);
-        }
+        $adminService = app(\App\Services\AdminProductService::class);
+        $result = $adminService->completeRenewal($user, $payload);
+        $updatedPlan = $user?->getActivePlan() ?? \App\Models\Plan::latest('id')->first();
 
         return response()->json([
-            'success' => true,
-            'message' => 'Plan renewed successfully!',
-            'new_end_date' => $newEndDate,
-            'billing_anchor_day' => $anchorDay,
+            'success'            => true,
+            'message'            => $result['message'] ?? 'Plan renewed successfully!',
+            'new_end_date'       => $updatedPlan?->end_date ? \Carbon\Carbon::parse($updatedPlan->end_date)->toDateString() : ($result['new_end_date'] ?? null),
+            'billing_anchor_day' => $updatedPlan?->billing_anchor_day ?? 1,
         ]);
     }
 
     /**
      * Generate Tax Invoice / Receipt PDF for a subscription plan matching the design.
      */
-    public function downloadInvoicePdf($id = null)
+    public function downloadInvoicePdf(Request $request, $id = null)
     {
-        $user = auth()->user();
+        $user = auth()->user() ?: ($request->filled('email') ? \App\Models\User::where('email', trim((string) $request->input('email')))->first() : null);
         $plan = $user->getActivePlan() ?? \App\Models\Plan::latest('id')->first();
 
         if (!$plan) {
@@ -977,9 +1038,7 @@ class PlanController extends Controller
             if (!empty($transactionData['billing_cycle'])) {
                 $plan->duration = $transactionData['billing_cycle'];
             }
-            if (!empty($transactionData['period_start'])) {
-                $plan->start_date = $transactionData['period_start'];
-            }
+            // Keep original purchase start_date intact on renewal
             if (!empty($transactionData['period_end'])) {
                 $plan->end_date = $transactionData['period_end'];
             }
@@ -1037,26 +1096,56 @@ class PlanController extends Controller
         return $pdf->stream('Invoice_' . $invoiceNo . '.pdf');
     }
 
-    public function myPlanDetails()
+    public function createExpiredPlanRazorpayOrder(Request $request)
     {
-        return $this->myplan();
+        $amount = (float) $request->input('amount', 0);
+        if ($amount <= 0) {
+            return response()->json(['status' => false, 'message' => 'Invalid renewal amount.'], 422);
+        }
+
+        $email = trim((string) $request->input('email', ''));
+        $apiUrl = config('tenant.api_url');
+        $superAdminBase = preg_replace('#/api/tenant/?$#i', '', $apiUrl);
+
+        try {
+            $resp = \Illuminate\Support\Facades\Http::timeout(15)->post("{$superAdminBase}/api/razorpay/create-order", [
+                'amount' => $amount,
+                'email' => $email,
+                'host' => $request->getHost(),
+                'payment_type' => 'renewal',
+                'cycles' => (int) $request->input('cycles', 1),
+            ]);
+            return response()->json($resp->json() ?? ['status' => false, 'message' => 'Failed to create Razorpay order.'], $resp->status());
+        } catch (\Throwable $e) {
+            return response()->json(['status' => false, 'message' => $e->getMessage()], 500);
+        }
     }
 
-    private function validatePlan(Request $request): array
+    public function verifyExpiredPlanRazorpayPayment(Request $request)
     {
-        return $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'price' => ['nullable', 'numeric'],
-            'renewal_price' => ['nullable', 'numeric'],
-            'total_amount' => ['nullable', 'numeric'],
-            'duration' => ['required', 'string', 'in:month,year'],
-            'subtitle' => ['nullable', 'string'],
-            'user_limit' => ['nullable', 'integer'],
-            'branch_limit' => ['nullable', 'integer'],
-            'storage_limit' => ['nullable', 'integer'],
-            'is_active' => ['required', 'boolean'],
-            'features' => ['nullable', 'string'],
-        ]);
+        $apiUrl = config('tenant.api_url');
+        $superAdminBase = preg_replace('#/api/tenant/?$#i', '', $apiUrl);
+
+        try {
+            $resp = \Illuminate\Support\Facades\Http::timeout(15)->post("{$superAdminBase}/api/razorpay/verify-payment", [
+                'razorpay_order_id' => $request->input('razorpay_order_id'),
+                'razorpay_payment_id' => $request->input('razorpay_payment_id'),
+                'razorpay_signature' => $request->input('razorpay_signature'),
+                'email' => trim((string) $request->input('email', '')),
+                'host' => $request->getHost(),
+                'amount' => (float) $request->input('amount', 0),
+                'cycles' => (int) $request->input('cycles', 1),
+                'payment_type' => 'renewal',
+            ]);
+            return response()->json($resp->json() ?? ['status' => false, 'message' => 'Payment verification failed.'], $resp->status());
+        } catch (\Throwable $e) {
+            return response()->json(['status' => false, 'message' => $e->getMessage()], 500);
+        }
+    }
+
+    public function myPlanDetails(Request $request)
+    {
+        return $this->myplan($request);
     }
 }
 

@@ -16,25 +16,44 @@ class RenewalPaymentController extends Controller
     }
 
     /**
+     * Resolve tenant context (if multi-tenancy is enabled) and locate the target user by email or username.
+     */
+    protected function resolveRenewalContext(Request $request): array
+    {
+        $identifier = trim((string) (
+            $request->input('email')
+            ?: $request->input('username')
+            ?: ($request->hasSession() ? $request->session()->get('renewal_login') : '')
+            ?: (auth()->user()?->email ?? '')
+        ));
+
+        $tenant = $this->adminService->resolveTenantForRenewal($identifier, $request->getHost());
+        $user = $this->adminService->findUserByLogin($identifier ?: ($tenant['email'] ?? null));
+
+        return [$user, $tenant, $identifier];
+    }
+
+    /**
      * Get plan renewal details and dynamic Razorpay key.
      */
     public function getRenewalDetails(Request $request)
     {
-        $email = $request->input('email') ?: (auth()->user()?->email);
-        $user = $email ? User::where('email', $email)->first() : auth()->user();
+        [$user, $tenant, $identifier] = $this->resolveRenewalContext($request);
 
-        if (!$user) {
+        if (!$user && !$tenant) {
             return response()->json([
                 'status'  => false,
                 'message' => 'User not found.',
             ], 404);
         }
 
-        $planDetails = $this->adminService->getPlanDetails($user->email, $request->getHost());
-        $creds = $this->adminService->getRazorpayCredentials();
+        $lookupEmail = $user?->email ?: ($tenant['email'] ?? null);
+        $lookupDomain = $tenant['domain'] ?? $request->getHost();
+        $planDetails = $this->adminService->getPlanDetails($lookupEmail, $lookupDomain);
+        $creds = $this->adminService->getRazorpayCredentials($lookupEmail);
 
-        $plan = $user->getActivePlan() ?: \App\Models\Plan::latest('id')->first();
-        $planCheck = $user->checkPlanExpiryStatus();
+        $plan = $user?->getActivePlan() ?: \App\Models\Plan::latest('id')->first();
+        $planCheck = $user ? $user->checkPlanExpiryStatus() : ['end_date' => null];
 
         return response()->json([
             'status'          => true,
@@ -44,9 +63,9 @@ class RenewalPaymentController extends Controller
             'billing_cycle'   => $planDetails['billing_cycle'] ?: 'Monthly',
             'end_date'        => $planCheck['end_date'] ?: ($planDetails['expiry_date'] ?: 'N/A'),
             'razorpay_key_id' => $creds['key_id'],
-            'user_email'      => $user->email,
-            'user_name'       => $user->name,
-            'user_mobile'     => $user->mobile ?? ($user->phone ?? '9824734531'),
+            'user_email'      => $lookupEmail ?? '',
+            'user_name'       => $user?->name ?? ($tenant['client_name'] ?? ''),
+            'user_mobile'     => $user?->mobile ?? ($user?->phone ?? ($tenant['mobile'] ?? '9824734531')),
         ]);
     }
 
@@ -55,13 +74,12 @@ class RenewalPaymentController extends Controller
      */
     public function createOrder(Request $request)
     {
-        $email = $request->input('email') ?: (auth()->user()?->email);
-        $user = $email ? User::where('email', $email)->first() : auth()->user();
+        [$user, $tenant, $identifier] = $this->resolveRenewalContext($request);
 
-        if (!$user) {
+        if (!$user && !$tenant) {
             return response()->json([
                 'status'  => false,
-                'message' => 'User account not found for renewal.',
+                'message' => 'User account not found for renewal. Please re-enter your username and try again.',
             ], 404);
         }
 
@@ -88,10 +106,9 @@ class RenewalPaymentController extends Controller
      */
     public function verifyPayment(Request $request)
     {
-        $email = $request->input('email') ?: (auth()->user()?->email);
-        $user = $email ? User::where('email', $email)->first() : auth()->user();
+        [$user, $tenant, $identifier] = $this->resolveRenewalContext($request);
 
-        if (!$user) {
+        if (!$user && !$tenant) {
             return response()->json([
                 'status'  => false,
                 'message' => 'User not found.',

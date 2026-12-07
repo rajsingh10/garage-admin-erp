@@ -2,25 +2,201 @@
 
 namespace App\Services;
 
+use App\Http\Middleware\IdentifyTenant;
 use App\Models\Plan;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Services\Tenancy\TenantManager;
 use Carbon\Carbon;
+use Illuminate\Cache\FileStore;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 
 class AdminProductService
 {
+    protected static ?array $cachedHelplineSettings = null;
     private ?array $helplineMemo = null;
+    /**
+     * Resolve and activate the tenant context for unauthenticated login/renewal flows.
+     */
+    public function resolveTenantForRenewal(?string $login = null, ?string $domain = null): ?array
+    {
+        $tenancy = app(TenantManager::class);
+        if (!$tenancy->enabled()) {
+            return null;
+        }
+
+        if ($current = $tenancy->current()) {
+            return $current;
+        }
+
+        $cleanLogin = strtolower(trim((string) $login));
+        $strippedLogin = str_replace(['_', '-', ' '], '', $cleanLogin);
+        $cleanDomain = $domain ? $this->normalizeDomain($domain) : '';
+        $isCentralHost = $domain ? IdentifyTenant::isCentralHost($domain) : false;
+
+        try {
+            $tenants = $tenancy->all();
+        } catch (\Throwable $e) {
+            Log::warning('AdminProductService resolveTenantForRenewal tenant list error: ' . $e->getMessage());
+            $tenants = [];
+        }
+
+        $matched = null;
+
+        // 1. If on a tenant subdomain, match by domain first
+        if (!$isCentralHost && $cleanDomain !== '') {
+            foreach ($tenants as $tenant) {
+                $tDomain = $this->normalizeDomain((string) ($tenant['domain'] ?? ''));
+                if ($tDomain !== '' && ($tDomain === $cleanDomain || str_contains($tDomain, $cleanDomain))) {
+                    $matched = $tenant;
+                    break;
+                }
+            }
+        }
+
+        // 2. Match by login identifier (email, username, client_name, brand_name)
+        if (!$matched && $cleanLogin !== '') {
+            foreach ($tenants as $tenant) {
+                $candidates = [
+                    strtolower(trim((string) ($tenant['email'] ?? ''))),
+                    strtolower(trim((string) ($tenant['username'] ?? ''))),
+                    strtolower(trim((string) ($tenant['client_name'] ?? ''))),
+                    strtolower(trim((string) ($tenant['brand_name'] ?? ''))),
+                ];
+                foreach ($candidates as $cand) {
+                    if ($cand === '') {
+                        continue;
+                    }
+                    $strippedCand = str_replace(['_', '-', ' '], '', $cand);
+                    if ($cand === $cleanLogin || ($strippedLogin !== '' && $strippedCand === $strippedLogin)) {
+                        $matched = $tenant;
+                        break 2;
+                    }
+                }
+            }
+        }
+
+        // 3. Fallback: check users table inside each candidate tenant DB (e.g. staff or custom username)
+        if (!$matched && $cleanLogin !== '') {
+            foreach ($tenants as $tenant) {
+                if ($this->userExistsInTenantDb($tenant['db'] ?? [], $cleanLogin)) {
+                    $matched = $tenant;
+                    break;
+                }
+            }
+        }
+
+        if ($matched) {
+            try {
+                $tenancy->activate($matched);
+            } catch (\Throwable $e) {
+                Log::warning('AdminProductService activate tenant error: ' . $e->getMessage());
+            }
+            return $matched;
+        }
+
+        return null;
+    }
+
+    /**
+     * Check whether a login identifier (username or email) exists in a tenant's users table.
+     */
+    private function userExistsInTenantDb(array $db, string $cleanLogin): bool
+    {
+        $dbName = $db['database'] ?? '';
+        if ($dbName === '' || $cleanLogin === '') {
+            return false;
+        }
+
+        $host = $db['host'] ?? '127.0.0.1';
+        if (PHP_OS_FAMILY !== 'Windows' && in_array($host, ['127.0.0.1', 'localhost', ''], true)) {
+            $host = 'localhost';
+        }
+        $port = (int) ($db['port'] ?? 3306);
+        $user = $db['username'] ?? '';
+        $pass = (string) ($db['password'] ?? '');
+
+        $tryConnect = static function (string $u, string $p) use ($host, $port, $dbName): ?\PDO {
+            try {
+                return new \PDO("mysql:host={$host};port={$port};dbname={$dbName};charset=utf8mb4", $u, $p, [
+                    \PDO::ATTR_ERRMODE => \PDO::ERRMODE_SILENT,
+                    \PDO::ATTR_TIMEOUT => 2,
+                ]);
+            } catch (\Throwable) {
+                return null;
+            }
+        };
+
+        $pdo = $user !== '' ? $tryConnect($user, $pass) : null;
+        if (!$pdo && app()->environment('local')) {
+            $conn = config('database.default');
+            $pdo = $tryConnect(
+                (string) (config("database.connections.{$conn}.username") ?: 'root'),
+                (string) (config("database.connections.{$conn}.password") ?? '')
+            );
+        }
+
+        if (!$pdo) {
+            return false;
+        }
+
+        foreach (['users', 'user'] as $tbl) {
+            try {
+                $stmt = $pdo->prepare("SELECT id FROM `{$tbl}` WHERE (LOWER(TRIM(email)) = ? OR LOWER(TRIM(username)) = ?) LIMIT 1");
+                $stmt->execute([$cleanLogin, $cleanLogin]);
+                if ($stmt->fetch()) {
+                    return true;
+                }
+            } catch (\Throwable) {
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Find a user in the active database by email or username (falling back to primary admin).
+     */
+    public function findUserByLogin(?string $identifier = null): ?User
+    {
+        if (auth()->check()) {
+            return auth()->user();
+        }
+
+        $cleanLogin = strtolower(trim((string) $identifier));
+        if ($cleanLogin !== '') {
+            $hasUsername = Schema::hasColumn('users', 'username');
+            $user = User::where(function ($q) use ($cleanLogin, $hasUsername) {
+                $q->whereRaw('LOWER(TRIM(email)) = ?', [$cleanLogin]);
+                if ($hasUsername) {
+                    $q->orWhereRaw('LOWER(TRIM(username)) = ?', [$cleanLogin]);
+                    if (!str_contains($cleanLogin, '_')) {
+                        $q->orWhereRaw('LOWER(TRIM(username)) LIKE ?', ['%_' . $cleanLogin]);
+                    }
+                }
+            })->orderByDesc('id')->first();
+
+            if ($user) {
+                return $user;
+            }
+        }
+
+        return User::where('role', 'admin')->orderBy('id')->first() ?: User::orderBy('id')->first();
+    }
+
     /**
      * Get Razorpay credentials dynamically from Central Admin (or fallback).
      */
-    public function getRazorpayCredentials(): array
+    public function getRazorpayCredentials(?string $userEmail = null): array
     {
         $keyId = null;
         $keySecret = null;
+        $mode = 'live';
         $isActive = true;
 
         // 0. Check dynamic API keys configured on tenant
@@ -36,10 +212,23 @@ class AdminProductService
         try {
             if ($this->isAdminDbConnected()) {
                 $settings = DB::connection('admin_erp')->table('settings')->pluck('value', 'key')->toArray();
-                $keyId = trim((string)($settings['key_id'] ?? ''));
-                $keySecret = trim((string)($settings['key_secret'] ?? ''));
-                $statusVal = strtolower((string)($settings['status'] ?? ($settings['razorpay_active'] ?? 'active')));
-                $isActive = in_array($statusVal, ['active', '1', 'true', 'enabled'], true);
+
+                $mode = strtolower(trim((string) ($settings['razorpay_mode'] ?? '')));
+                if ($mode === '' && !empty($settings['gateway_environment'])) {
+                    $mode = str_contains(strtolower((string) $settings['gateway_environment']), 'test') ? 'test' : 'live';
+                }
+                $mode = ($mode === 'test') ? 'test' : 'live';
+
+                if ($mode === 'test') {
+                    $keyId = trim((string) ($settings['test_key_id'] ?? ($settings['key_id'] ?? '')));
+                    $keySecret = trim((string) ($settings['test_key_secret'] ?? ($settings['key_secret'] ?? '')));
+                } else {
+                    $keyId = trim((string) ($settings['live_key_id'] ?? ($settings['key_id'] ?? '')));
+                    $keySecret = trim((string) ($settings['live_key_secret'] ?? ($settings['key_secret'] ?? '')));
+                }
+
+                $statusVal = strtolower(trim((string) ($settings['status'] ?? ($settings['razorpay_active'] ?? 'active'))));
+                $isActive = !in_array($statusVal, ['inactive', '0', 'false', 'disabled'], true);
             }
         } catch (\Throwable $e) {
             Log::warning('AdminProductService DB error for settings: ' . $e->getMessage());
@@ -50,13 +239,20 @@ class AdminProductService
             try {
                 $apiUrl = $this->getAdminApiUrl();
                 $domain = $this->getDynamicDomain();
-                $response = Http::timeout(4)->get($apiUrl . '/client/subscription-details', [
+                $response = Http::timeout(4)->post($apiUrl . '/client/subscription-details', [
                     'domain' => $domain,
+                    'email'  => $userEmail ?: auth()->user()?->email,
                 ]);
                 if ($response->successful()) {
                     $data = $response->json();
                     if (!empty($data['razorpay_key_id'])) {
                         $keyId = trim((string)$data['razorpay_key_id']);
+                    }
+                    if (!empty($data['razorpay_mode'])) {
+                        $mode = strtolower((string)$data['razorpay_mode']) === 'test' ? 'test' : 'live';
+                    }
+                    if (array_key_exists('razorpay_active', $data)) {
+                        $isActive = (bool) $data['razorpay_active'];
                     }
                 }
             } catch (\Throwable $e) {
@@ -66,15 +262,16 @@ class AdminProductService
 
         // 3. Fallback to local .env if available
         if (empty($keyId)) {
-            $keyId = env('RAZORPAY_KEY', 'rzp_test_Tm7w1UBQW7LImt');
+            $keyId = trim((string) env('RAZORPAY_KEY', 'rzp_test_Tm7w1UBQW7LImt'));
         }
         if (empty($keySecret)) {
-            $keySecret = env('RAZORPAY_SECRET', '');
+            $keySecret = trim((string) env('RAZORPAY_SECRET', ''));
         }
 
         return [
             'key_id'     => $keyId,
             'key_secret' => $keySecret,
+            'mode'       => $mode,
             'is_active'  => $isActive,
         ];
     }
@@ -154,11 +351,35 @@ class AdminProductService
                     $state = $client?->state ?? ($client?->location ?? null);
 
                     $renewalAmount = (float)($setup?->renewal_amount ?? ($client?->renewal_amount ?? $baseAmount));
-                    if ($renewalAmount <= 0) {
-                        $renewalAmount = $baseAmount;
-                    } elseif ($isWithGst && $gstRate > 0 && $baseAmount > 0 && $totalAmount > $baseAmount && abs($renewalAmount - $totalAmount) < 0.01) {
-                        // Recover pre-GST base amount if setups.renewal_amount previously stored GST-inclusive total
-                        $renewalAmount = $baseAmount;
+                    $anchorDay = (int) ($client?->billing_anchor_day ?? 0);
+                    if ($anchorDay < 1 || $anchorDay > 31) {
+                        $anchorDay = $startDate ? (int) Carbon::parse($startDate)->day : ($expiryDate ? (int) Carbon::parse($expiryDate)->day : 1);
+                    }
+
+                    // Resolve current active cycle start date (not original purchase start_date when already renewed)
+                    $activeCycleStartDate = $startDate;
+                    $latestCompletedRenewal = DB::connection('admin_erp')->table('renewals')
+                        ->where('client_id', $client?->id)
+                        ->where('renewal_status', 'Completed')
+                        ->orderByDesc('id')
+                        ->first();
+                    if ($latestCompletedRenewal && !empty($latestCompletedRenewal->new_end_date)) {
+                        $latestRenewalTx = DB::connection('admin_erp')->table('transactions')
+                            ->where('renewal_id', $latestCompletedRenewal->id)
+                            ->where('status', 'paid')
+                            ->orderByDesc('id')
+                            ->first();
+                        $paidCycles = (int) ($latestRenewalTx?->cycles_charged ?? 1);
+                        if ($paidCycles > 1) {
+                            $endCarbon = Carbon::parse($latestCompletedRenewal->new_end_date);
+                            $activeCycleStartDate = (str_contains(strtolower($billingCycle), 'year')
+                                ? $endCarbon->copy()->subYear()
+                                : $endCarbon->copy()->subMonth())->format('Y-m-d');
+                        } elseif ($latestRenewalTx && !empty($latestRenewalTx->start_date) && !empty($latestRenewalTx->end_date) && $latestRenewalTx->start_date < $latestRenewalTx->end_date) {
+                            $activeCycleStartDate = Carbon::parse($latestRenewalTx->start_date)->format('Y-m-d');
+                        } elseif (!empty($latestCompletedRenewal->previous_end_date) && $latestCompletedRenewal->previous_end_date < $latestCompletedRenewal->new_end_date) {
+                            $activeCycleStartDate = Carbon::parse($latestCompletedRenewal->previous_end_date)->format('Y-m-d');
+                        }
                     }
 
                     $availablePlans = DB::connection('admin_erp')->table('memberships')->where('status', 'Active')->get();
@@ -169,24 +390,26 @@ class AdminProductService
                         'company_name'    => 'Fablead Developers Technolab',
                         'client'          => $client ? (array) $client : null,
                         'current_subscription' => [
-                            'plan_name'      => $planName,
-                            'billing_cycle'  => $billingCycle,
-                            'amount'         => $baseAmount,
-                            'base_amount'    => $baseAmount,
-                            'tax_amount'     => $taxAmount,
-                            'gst_amount'     => $taxAmount,
-                            'total_amount'   => $totalAmount,
-                            'is_gst'         => $isWithGst ? 1 : 0,
-                            'gst_type'       => $client?->gst_type ?? ($isWithGst ? 'withGst' : 'withoutGst'),
-                            'gst_rate'       => $gstRate,
-                            'gst_number'     => $gstNumber,
-                            'state'          => $state,
-                            'renewal_amount' => $renewalAmount,
-                            'start_date'     => $startDate,
-                            'expiry_date'    => $expiryDate,
-                            'days_remaining' => $daysRemaining !== null ? max(0, $daysRemaining) : null,
-                            'is_expired'     => $isExpired,
-                            'status'         => $isExpired ? 'Expired' : ($client?->status ?: 'Active'),
+                            'plan_name'           => $planName,
+                            'billing_cycle'       => $billingCycle,
+                            'amount'              => $baseAmount,
+                            'base_amount'         => $baseAmount,
+                            'tax_amount'          => $taxAmount,
+                            'gst_amount'          => $taxAmount,
+                            'total_amount'        => $totalAmount,
+                            'is_gst'              => $isWithGst ? 1 : 0,
+                            'gst_type'            => $client?->gst_type ?? ($isWithGst ? 'withGst' : 'withoutGst'),
+                            'gst_rate'            => $gstRate,
+                            'gst_number'          => $gstNumber,
+                            'state'               => $state,
+                            'renewal_amount'      => $renewalAmount,
+                            'start_date'          => $activeCycleStartDate,
+                            'original_start_date' => $startDate,
+                            'billing_anchor_day'  => $anchorDay,
+                            'expiry_date'         => $expiryDate,
+                            'days_remaining'      => $daysRemaining !== null ? max(0, $daysRemaining) : null,
+                            'is_expired'          => $isExpired,
+                            'status'              => $isExpired ? 'Expired' : ($client?->status ?: 'Active'),
                         ],
                         'available_plans' => $availablePlans->map(fn($p) => (array)$p)->toArray(),
                     ];
@@ -258,15 +481,17 @@ class AdminProductService
         $curr = $sub['current_subscription'] ?? [];
 
         return [
-            'plan_name'            => $curr['plan_name'] ?? 'Inventory & Billing Plan',
-            'renewal_amount'       => (float)($curr['renewal_amount'] ?? 200.00),
-            'amount'               => (float)($curr['amount'] ?? 350.00),
-            'billing_cycle'        => $curr['billing_cycle'] ?? 'Monthly',
-            'client_id'            => $sub['client']['id'] ?? null,
-            'expiry_date'          => !empty($curr['expiry_date']) ? Carbon::parse($curr['expiry_date'])->format('d-m-Y') : null,
-            'days_remaining'       => $curr['days_remaining'] ?? null,
-            'is_expired'           => $curr['is_expired'] ?? false,
-            'current_subscription' => $curr,
+            'plan_name'           => $curr['plan_name'] ?? 'Inventory & Billing Plan',
+            'renewal_amount'      => (float)($curr['renewal_amount'] ?? 200.00),
+            'amount'              => (float)($curr['amount'] ?? 350.00),
+            'billing_cycle'       => $curr['billing_cycle'] ?? 'Monthly',
+            'client_id'           => $sub['client']['id'] ?? null,
+            'start_date'          => $curr['start_date'] ?? null,
+            'original_start_date' => $curr['original_start_date'] ?? null,
+            'billing_anchor_day'  => $curr['billing_anchor_day'] ?? null,
+            'expiry_date'         => !empty($curr['expiry_date']) ? Carbon::parse($curr['expiry_date'])->format('d-m-Y') : null,
+            'days_remaining'      => $curr['days_remaining'] ?? null,
+            'is_expired'          => $curr['is_expired'] ?? false,
         ];
     }
 
@@ -276,40 +501,63 @@ class AdminProductService
     public function createRazorpayOrder(?User $user = null, ?float $amount = null, ?string $planName = null, bool $allowClientMode = false): array
     {
         $user = $user ?: auth()->user();
-        $creds = $this->getRazorpayCredentials();
+        $tenant = function_exists('tenant') ? tenant() : null;
+        $userEmail = $user?->email ?? ($tenant['email'] ?? null);
+        $userName = $user?->name ?? ($tenant['client_name'] ?? 'Valued Client');
+        $userContact = $user?->mobile ?? ($user?->phone ?? ($tenant['mobile'] ?? '9824734531'));
+
+        $creds = $this->getRazorpayCredentials($userEmail);
         $domain = $this->getDynamicDomain($user);
-        $planDetails = $this->getPlanDetails($user?->email, $domain);
+        $planDetails = $this->getPlanDetails($userEmail, $domain);
 
         $renewalAmount = $amount ?: ($planDetails['renewal_amount'] ?: 200.00);
         $amountInPaise = (int) round($renewalAmount * 100);
         $planName = $planName ?: ($planDetails['plan_name'] ?: 'Inventory & Billing Plan');
+
+        if (isset($creds['is_active']) && !$creds['is_active']) {
+            throw new \Exception('Razorpay payment gateway is currently inactive in Admin Settings.');
+        }
 
         if (empty($creds['key_id'])) {
             throw new \Exception('Razorpay Key ID is not configured. Please add Key ID in Admin Settings.');
         }
 
         $orderId = null;
+        $companyName = 'Fablead Developers Technolab';
+        $centralError = null;
 
-        // 1. Try central API /client/create-order
-        try {
-            $apiUrl = $this->getAdminApiUrl();
-            $apiResp = Http::timeout(8)->post($apiUrl . '/client/create-order', [
-                'amount'       => $renewalAmount,
-                'currency'     => 'INR',
-                'domain'       => $domain,
-                'email'        => $user?->email,
-                'name'         => $user?->name,
-                'contact'      => $user?->mobile ?? ($user?->phone ?? '9824734531'),
-                'payment_type' => 'renewal',
-                'description'  => 'Plan renewal for ' . ($user?->name ?? 'Client') . ' (' . $planName . ')',
-            ]);
+        // 1. Try central API /client/create-order (uses active Live/Test secret key on Admin Products)
+        if (!$allowClientMode) {
+            try {
+                $apiUrl = $this->getAdminApiUrl();
+                $apiResp = Http::timeout(8)->post($apiUrl . '/client/create-order', [
+                    'amount'       => $renewalAmount,
+                    'currency'     => 'INR',
+                    'client_id'    => $tenant['client_id'] ?? $planDetails['client_id'] ?? null,
+                    'domain'       => $domain,
+                    'email'        => $userEmail,
+                    'name'         => $userName,
+                    'contact'      => $userContact,
+                    'payment_type' => 'renewal',
+                    'description'  => 'Plan renewal for ' . $userName . ' (' . $planName . ')',
+                ]);
 
-            if ($apiResp->successful()) {
-                $apiData = $apiResp->json();
-                $orderId = $apiData['order_id'] ?? ($apiData['data']['order_id'] ?? null);
+                if ($apiResp->successful()) {
+                    $apiData = $apiResp->json();
+                    $orderId = $apiData['order_id'] ?? ($apiData['data']['order_id'] ?? null);
+                    $apiKeyId = $apiData['data']['key_id'] ?? ($apiData['key_id'] ?? null);
+                    if (!empty($apiKeyId)) {
+                        $creds['key_id'] = trim((string) $apiKeyId);
+                    }
+                    if (!empty($apiData['data']['name'])) {
+                        $companyName = $apiData['data']['name'];
+                    }
+                } else {
+                    $centralError = $apiResp->json('message') ?: null;
+                }
+            } catch (\Throwable $e) {
+                Log::warning('Central API create-order call: ' . $e->getMessage());
             }
-        } catch (\Throwable $e) {
-            Log::warning('Central API create-order call: ' . $e->getMessage());
         }
 
         // 2. Direct Razorpay API call if central API didn't return an order and secret is available
@@ -322,8 +570,8 @@ class AdminProductService
                         'currency' => 'INR',
                         'receipt'  => 'rcpt_' . uniqid(),
                         'notes'    => [
-                            'email'        => $user?->email,
-                            'client_name'  => $user?->name,
+                            'email'        => $userEmail,
+                            'client_name'  => $userName,
                             'plan_name'    => $planName,
                             'payment_type' => 'renewal',
                         ],
@@ -332,10 +580,17 @@ class AdminProductService
                 if ($response->successful()) {
                     $orderData = $response->json();
                     $orderId = $orderData['id'];
+                } else {
+                    $errJson = $response->json();
+                    $errorDesc = $errJson['error']['description'] ?? ($errJson['message'] ?? $response->body());
+                    Log::error('Direct Razorpay create order failed: ' . $response->body());
+                    throw new \Exception("Razorpay Error ({$response->status()}): " . $errorDesc . ". Please verify Razorpay Key ID & Secret Key in Settings.");
                 }
-            } catch (\Throwable $e) {
-                Log::warning('Direct Razorpay create order error: ' . $e->getMessage());
+            } catch (\Exception $e) {
+                throw $e;
             }
+        } elseif (empty($orderId) && !$allowClientMode && !empty($centralError)) {
+            throw new \Exception($centralError);
         }
 
         return [
@@ -344,12 +599,13 @@ class AdminProductService
             'amount_in_rupees' => $renewalAmount,
             'currency'         => 'INR',
             'key_id'           => $creds['key_id'],
-            'name'             => 'Fablead Developers Technolab',
+            'mode'             => $creds['mode'] ?? 'live',
+            'name'             => $companyName,
             'description'      => 'Renewal for ' . $planName,
             'prefill'          => [
-                'name'    => $user?->name ?? 'Valued Client',
-                'email'   => $user?->email ?? '',
-                'contact' => $user?->mobile ?? ($user?->phone ?? '9824734531'),
+                'name'    => $userName,
+                'email'   => $userEmail ?? '',
+                'contact' => $userContact,
             ],
         ];
     }
@@ -392,29 +648,83 @@ class AdminProductService
         $renewalAmount = (float)($paymentData['amount'] ?? ($planDetails['renewal_amount'] ?? 200.00));
         $planName = $paymentData['plan_name'] ?? ($planDetails['plan_name'] ?? 'Inventory & Billing Plan');
         $billingCycle = strtolower((string)($paymentData['billing_cycle'] ?? ($planDetails['billing_cycle'] ?? 'monthly')));
+        $cycles = max(1, (int) ($paymentData['cycles'] ?? ($paymentData['cycles_charged'] ?? 1)));
+        $anchorMode = (string) ($paymentData['anchor_mode'] ?? 'keep_anchor_charge_all');
 
-        // Calculate new start_date and end_date
+        // Calculate payment date (actual transaction date) and cycle start/end dates
         $today = Carbon::today('Asia/Kolkata');
+        $paymentDate = !empty($paymentData['payment_date'])
+            ? Carbon::parse($paymentData['payment_date'], 'Asia/Kolkata')->startOfDay()
+            : $today->copy();
+        $paymentDateStr = $paymentDate->toDateString();
+
         $localPlan = $user?->getActivePlan() ?: Plan::latest('id')->first();
-        $existingExpiry = $localPlan && !empty($localPlan->end_date)
-            ? Carbon::parse($localPlan->end_date, 'Asia/Kolkata')->startOfDay()
-            : null;
+        $existingExpiry = null;
+        if ($localPlan && !empty($localPlan->end_date)) {
+            $existingExpiry = Carbon::parse($localPlan->end_date, 'Asia/Kolkata')->startOfDay();
+        } elseif (!empty($planDetails['expiry_date'])) {
+            $existingExpiry = Carbon::parse($planDetails['expiry_date'], 'Asia/Kolkata')->startOfDay();
+        }
+
+        $anchorService = app(\App\Services\BillingAnchorService::class);
+        $anchorDay = (int) ($planDetails['billing_anchor_day'] ?? 0);
+        if ($anchorDay < 1 || $anchorDay > 31) {
+            $anchorDay = $localPlan
+                ? $anchorService->getAnchorDay($localPlan)
+                : (!empty($planDetails['original_start_date'])
+                    ? (int) Carbon::parse($planDetails['original_start_date'])->day
+                    : ($existingExpiry ? (int) $existingExpiry->day : (int) $paymentDate->day));
+        }
 
         $isActive = ($existingExpiry && $existingExpiry->gte($today));
-        $newStartDate = $isActive ? $existingExpiry->toDateString() : $today->toDateString();
-        $baseDate = Carbon::parse($newStartDate, 'Asia/Kolkata');
 
-        $newEndDate = str_contains($billingCycle, 'year')
-            ? $baseDate->copy()->addYear()->toDateString()
-            : $baseDate->copy()->addMonth()->toDateString();
+        if ($anchorMode === 'reset_anchor') {
+            $anchorDay = (int) $paymentDate->day;
+            $newStartDate = $paymentDateStr;
+            $newEndDate = !empty($paymentData['new_end_date'])
+                ? Carbon::parse($paymentData['new_end_date'], 'Asia/Kolkata')->toDateString()
+                : $anchorService->stepForwardOneCycle($paymentDate, $anchorDay, $billingCycle, $cycles)->toDateString();
+        } elseif ($isActive) {
+            // Active plan: start from current expiry and extend forward
+            $newStartDate = $existingExpiry->toDateString();
+            $newEndDate = !empty($paymentData['new_end_date'])
+                ? Carbon::parse($paymentData['new_end_date'], 'Asia/Kolkata')->toDateString()
+                : $anchorService->stepForwardOneCycle($existingExpiry, $anchorDay, $billingCycle, $cycles)->toDateString();
+        } else {
+            // Expired plan: start from current month's anchor day (e.g. 01-12-2026 when anchorDay=1 on 04-12-2026)
+            $clampedDay = min($anchorDay, $paymentDate->daysInMonth);
+            $currentMonthAnchor = $paymentDate->copy()->setDay($clampedDay)->startOfDay();
+            $newStartDate = $currentMonthAnchor->toDateString();
 
-        // Calculate tax breakdown if GST is configured BEFORE updating local/central plans
-        $isWithGst = !empty($planDetails['current_subscription']['is_gst'])
-            || !empty($localPlan?->is_gst)
-            || strtolower(str_replace('_', '', (string)($localPlan?->gst_type ?? ''))) === 'withgst';
-        $rawGstRate = $planDetails['current_subscription']['gst_rate'] ?? ($localPlan?->gst_rate ?? null);
-        $gstRate = $isWithGst ? (float) ($rawGstRate !== null ? $rawGstRate : 18.0) : 0.0;
+            if (!empty($paymentData['new_end_date'])) {
+                $newEndDate = Carbon::parse($paymentData['new_end_date'], 'Asia/Kolkata')->toDateString();
+            } else {
+                $steppedFromCurrent = $anchorService->stepForwardOneCycle($currentMonthAnchor, $anchorDay, $billingCycle, $cycles);
+                $steppedFromExpiry = $existingExpiry
+                    ? $anchorService->stepForwardOneCycle($existingExpiry, $anchorDay, $billingCycle, $cycles)
+                    : null;
 
+                if ($cycles > 1 && $steppedFromExpiry && $steppedFromExpiry->greaterThan($currentMonthAnchor)) {
+                    $newEndDate = $steppedFromExpiry->toDateString();
+                } else {
+                    $newEndDate = $steppedFromCurrent->toDateString();
+                }
+            }
+        }
+
+        // Guard: end_date must always be strictly after start_date (never store same start and end date)
+        if (Carbon::parse($newEndDate, 'Asia/Kolkata')->lte(Carbon::parse($newStartDate, 'Asia/Kolkata'))) {
+            $newEndDate = $anchorService->stepForwardOneCycle(
+                Carbon::parse($newStartDate, 'Asia/Kolkata'),
+                $anchorDay,
+                $billingCycle,
+                $cycles
+            )->toDateString();
+        }
+
+        // Calculate tax breakdown if GST is configured
+        $isWithGst = !empty($planDetails['current_subscription']['is_gst']) || !empty($localPlan?->is_gst);
+        $gstRate = (float)($planDetails['current_subscription']['gst_rate'] ?? ($localPlan?->gst_rate ?? 0));
         $baseAmount = $renewalAmount;
         $taxAmount = 0.00;
         $cgstAmount = 0.00;
@@ -422,66 +732,72 @@ class AdminProductService
         $igstAmount = 0.00;
 
         if ($isWithGst && $gstRate > 0) {
-            if (!empty($paymentData['base_amount']) && (float)$paymentData['base_amount'] > 0 && (float)$paymentData['base_amount'] < $renewalAmount) {
-                $baseAmount = round((float)$paymentData['base_amount'], 2);
-            } else {
-                $baseAmount = round($renewalAmount / (1 + ($gstRate / 100)), 2);
-            }
+            $baseAmount = round($renewalAmount / (1 + ($gstRate / 100)), 2);
             $taxAmount = round($renewalAmount - $baseAmount, 2);
             $cgstAmount = round($taxAmount / 2, 2);
             $sgstAmount = round($taxAmount - $cgstAmount, 2);
         }
 
-        $cyclesCharged = max(1, (int)($paymentData['cycles_charged'] ?? 1));
-        $unitBaseAmount = !empty($paymentData['unit_amount']) && (float)$paymentData['unit_amount'] > 0
-            ? round((float)$paymentData['unit_amount'], 2)
-            : ($cyclesCharged > 1 ? round($baseAmount / $cyclesCharged, 2) : $baseAmount);
+        // Preserve single-cycle unit renewal price when charging multiple overdue cycles or GST-inclusive amounts
+        if (!empty($paymentData['unit_amount']) && (float) $paymentData['unit_amount'] > 0) {
+            $unitRenewalPrice = (float) $paymentData['unit_amount'];
+        } elseif ($cycles > 1 && $localPlan && (float) ($localPlan->renewal_price ?? 0) > 0 && (float) $localPlan->renewal_price < $baseAmount) {
+            $unitRenewalPrice = (float) $localPlan->renewal_price;
+        } elseif (!empty($planDetails['renewal_amount']) && (float) $planDetails['renewal_amount'] > 0 && ($cycles === 1 || (float) $planDetails['renewal_amount'] < $baseAmount)) {
+            $unitRenewalPrice = (float) $planDetails['renewal_amount'];
+        } elseif ($cycles > 1 && $baseAmount > 0) {
+            $unitRenewalPrice = round($baseAmount / $cycles, 2);
+        } elseif ($localPlan && (float) ($localPlan->renewal_price ?? 0) > 0) {
+            $unitRenewalPrice = (float) $localPlan->renewal_price;
+        } else {
+            $unitRenewalPrice = $baseAmount;
+        }
 
-        // 1. UPDATE LOCAL DATABASE
+        $txPeriodStart = $newStartDate;
+        if ($cycles > 1) {
+            $newEndCarbon = Carbon::parse($newEndDate, 'Asia/Kolkata');
+            $txPeriodStart = str_contains($billingCycle, 'year')
+                ? $newEndCarbon->copy()->subYears($cycles)->toDateString()
+                : $newEndCarbon->copy()->subMonths($cycles)->toDateString();
+        }
+
+        // 1. UPDATE LOCAL DATABASE (main-erp-product)
         DB::beginTransaction();
         try {
             if ($localPlan) {
-                $localUpdate = [
-                    'name'          => $planName,
-                    'price'         => $unitBaseAmount,
-                    'final_price'   => $unitBaseAmount,
-                    'base_amount'   => $baseAmount,
-                    'tax_amount'    => $taxAmount,
-                    'gst_amount'    => $taxAmount,
-                    'total_amount'  => $renewalAmount,
-                    'total_price'   => $renewalAmount,
-                    'renewal_price' => $unitBaseAmount,
-                    'start_date'    => $newStartDate,
-                    'end_date'      => $newEndDate,
-                    'is_active'     => 1,
-                    'duration'      => str_contains($billingCycle, 'year') ? 'year' : 'month',
+                $localPlanUpdate = [
+                    'name'               => $planName,
+                    'price'              => $unitRenewalPrice,
+                    'total_amount'       => $renewalAmount,
+                    'renewal_price'      => $unitRenewalPrice,
+                    'billing_anchor_day' => $anchorDay,
+                    'start_date'         => $newStartDate,
+                    'end_date'           => $newEndDate,
+                    'is_active'          => 1,
+                    'duration'           => str_contains($billingCycle, 'year') ? 'year' : 'month',
                 ];
-                $existingPlanCols = \Illuminate\Support\Facades\Schema::getColumnListing('plans');
-                if (!empty($existingPlanCols)) {
-                    $localUpdate = array_intersect_key($localUpdate, array_flip($existingPlanCols));
+                $planCols = Schema::getColumnListing('plans');
+                if (!empty($planCols)) {
+                    $localPlanUpdate = array_intersect_key($localPlanUpdate, array_flip($planCols));
                 }
-                $localPlan->update($localUpdate);
+                $localPlan->update($localPlanUpdate);
                 $activePlanId = $localPlan->id;
             } else {
                 $newPlanData = [
-                    'name'          => $planName,
-                    'price'         => $unitBaseAmount,
-                    'final_price'   => $unitBaseAmount,
-                    'base_amount'   => $baseAmount,
-                    'tax_amount'    => $taxAmount,
-                    'gst_amount'    => $taxAmount,
-                    'total_amount'  => $renewalAmount,
-                    'total_price'   => $renewalAmount,
-                    'renewal_price' => $unitBaseAmount,
-                    'start_date'    => $newStartDate,
-                    'end_date'      => $newEndDate,
-                    'is_active'     => 1,
-                    'duration'      => str_contains($billingCycle, 'year') ? 'year' : 'month',
-                    'sub_branch_id' => $user?->branch_id ?? 1,
+                    'name'               => $planName,
+                    'price'              => $unitRenewalPrice,
+                    'total_amount'       => $renewalAmount,
+                    'renewal_price'      => $unitRenewalPrice,
+                    'billing_anchor_day' => $anchorDay,
+                    'start_date'         => $newStartDate,
+                    'end_date'           => $newEndDate,
+                    'is_active'          => 1,
+                    'duration'           => str_contains($billingCycle, 'year') ? 'year' : 'month',
+                    'sub_branch_id'      => $user?->branch_id ?? 1,
                 ];
-                $existingPlanCols = \Illuminate\Support\Facades\Schema::getColumnListing('plans');
-                if (!empty($existingPlanCols)) {
-                    $newPlanData = array_intersect_key($newPlanData, array_flip($existingPlanCols));
+                $planCols = Schema::getColumnListing('plans');
+                if (!empty($planCols)) {
+                    $newPlanData = array_intersect_key($newPlanData, array_flip($planCols));
                 }
                 $newPlan = Plan::create($newPlanData);
                 $activePlanId = $newPlan->id;
@@ -495,7 +811,7 @@ class AdminProductService
             }
 
             // 1b. INSERT TRANSACTION RECORD IN LOCAL TRANSACTIONS TABLE
-            $txn = Transaction::create([
+            $localTxData = [
                 'user_id'             => $user?->id,
                 'plan_id'             => $activePlanId,
                 'client_id'           => $planDetails['client_id'] ?? ($user?->id ?? 1),
@@ -507,8 +823,12 @@ class AdminProductService
                 'status'              => 'paid',
                 'payment_method'      => $paymentData['payment_method'] ?? 'Razorpay',
                 'payment_type'        => 'renewal',
-                'period_start'        => $newStartDate,
+                'period_start'        => $txPeriodStart,
                 'period_end'          => $newEndDate,
+                'cycles_charged'      => $cycles,
+                'unit_amount'         => $unitRenewalPrice,
+                'discount_amount'     => (float) ($paymentData['discount_amount'] ?? 0),
+                'anchor_mode'         => $anchorMode,
                 'description'         => 'Plan renewal for ' . ($user?->name ?? 'Client') . ' (' . $planName . ')',
                 'gst_type'            => $isWithGst ? 'withGst' : 'withoutGst',
                 'gst_rate'            => $gstRate,
@@ -519,7 +839,12 @@ class AdminProductService
                 'igst_amount'         => $igstAmount,
                 'total_amount'        => $renewalAmount,
                 'client_gstin'        => $planDetails['current_subscription']['gst_number'] ?? null,
-            ]);
+            ];
+            $localTxCols = Schema::getColumnListing('transactions');
+            if (!empty($localTxCols)) {
+                $localTxData = array_intersect_key($localTxData, array_flip($localTxCols));
+            }
+            $txn = Transaction::create($localTxData);
 
             DB::commit();
         } catch (\Throwable $e) {
@@ -553,17 +878,22 @@ class AdminProductService
                 }
 
                 if ($clientId) {
-                    $adminDb->table('clients')->where('id', $clientId)->update([
+                    $existingAdminClient = $adminDb->table('clients')->where('id', $clientId)->first();
+                    $clientUpdateData = [
                         'status'      => 'Active',
-                        'start_date'  => $newStartDate,
                         'expiry_date' => $newEndDate,
                         'updated_at'  => now(),
-                    ]);
+                    ];
+                    if ($anchorMode === 'reset_anchor' || empty($existingAdminClient?->start_date)) {
+                        $clientUpdateData['start_date'] = $newStartDate;
+                        $clientUpdateData['billing_anchor_day'] = $anchorDay;
+                    }
+                    $adminDb->table('clients')->where('id', $clientId)->update($clientUpdateData);
                 }
 
                 $resolvedDomain = $this->getDynamicDomain($user);
                 $currentDb = config('database.connections.mysql.database');
-                $adminDb->table('setups')
+                $setupQuery = $adminDb->table('setups')
                     ->where(function ($q) use ($clientId, $resolvedDomain, $currentDb) {
                         if ($clientId) {
                             $q->where('client_id', $clientId);
@@ -574,13 +904,17 @@ class AdminProductService
                         if (!empty($currentDb)) {
                             $q->orWhere('database_name', $currentDb);
                         }
-                    })
-                    ->update([
-                        'status'         => 'Active',
-                        'plan_name'      => $planName,
-                        'renewal_amount' => $unitBaseAmount,
-                        'updated_at'     => now(),
-                    ]);
+                    });
+                $existingSetup = (clone $setupQuery)->first();
+                $setupUpdateData = [
+                    'status'     => 'Active',
+                    'plan_name'  => $planName,
+                    'updated_at' => now(),
+                ];
+                if ($existingSetup && (empty($existingSetup->renewal_amount) || (float) $existingSetup->renewal_amount <= 0) && $unitRenewalPrice > 0) {
+                    $setupUpdateData['renewal_amount'] = $unitRenewalPrice;
+                }
+                $setupQuery->update($setupUpdateData);
 
                 // Renewal record
                 $existingRenewal = $clientId
@@ -590,14 +924,14 @@ class AdminProductService
                         ->first()
                     : null;
 
-                $periodDesc = 'Period: ' . $newStartDate . ' to ' . $newEndDate;
+                $periodDesc = 'Period: ' . $txPeriodStart . ' to ' . $newEndDate;
 
                 if ($existingRenewal) {
                     $adminDb->table('renewals')->where('id', $existingRenewal->id)->update([
                         'renewal_status'    => 'Completed',
                         'amount'            => $renewalAmount,
                         'previous_end_date' => $existingExpiry?->toDateString(),
-                        'renewal_date'      => $today->toDateString(),
+                        'renewal_date'      => $paymentDateStr,
                         'new_end_date'      => $newEndDate,
                         'notes'             => 'Renewed via Client ERP Razorpay Checkout (' . $periodDesc . ')',
                         'updated_at'        => now(),
@@ -608,7 +942,7 @@ class AdminProductService
                         'renewal_status'    => 'Completed',
                         'amount'            => $renewalAmount,
                         'previous_end_date' => $existingExpiry?->toDateString(),
-                        'renewal_date'      => $today->toDateString(),
+                        'renewal_date'      => $paymentDateStr,
                         'new_end_date'      => $newEndDate,
                         'notes'             => 'Renewed via Client ERP Razorpay Checkout (' . $periodDesc . ')',
                         'created_at'        => now(),
@@ -636,6 +970,10 @@ class AdminProductService
                     'status'              => 'paid',
                     'payment_method'      => $paymentData['payment_method'] ?? 'Razorpay',
                     'payment_type'        => 'renewal',
+                    'start_date'          => $txPeriodStart,
+                    'end_date'            => $newEndDate,
+                    'cycles_charged'      => $cycles,
+                    'anchor_mode'         => $anchorMode,
                     'description'         => 'Plan renewal for ' . ($user?->name ?? 'Client') . ' (' . $periodDesc . ')',
                     'gst_type'            => $isWithGst ? 'withGst' : 'withoutGst',
                     'gst_rate'            => $gstRate,
@@ -679,21 +1017,41 @@ class AdminProductService
                 'amount'              => $renewalAmount,
                 'base_amount'         => $baseAmount,
                 'tax_amount'          => $taxAmount,
-                'unit_amount'         => $unitBaseAmount,
-                'cycles_charged'      => $cyclesCharged,
+                'unit_amount'         => $unitRenewalPrice,
+                'discount_amount'     => (float) ($paymentData['discount_amount'] ?? 0),
+                'cycles_count'        => (int) ($paymentData['cycles_count'] ?? $cycles),
+                'cycles_charged'      => $cycles,
+                'anchor_mode'         => $anchorMode,
                 'plan_name'           => $planName,
                 'razorpay_order_id'   => $orderId,
                 'razorpay_payment_id' => $paymentId,
                 'razorpay_signature'  => $signature,
                 'billing_cycle'       => $billingCycle,
+                'previous_end_date'   => $existingExpiry?->toDateString(),
                 'start_date'          => $newStartDate,
+                'tx_start_date'       => $txPeriodStart,
                 'end_date'            => $newEndDate,
-                'notes'               => 'Client ERP Online Renewal',
+                'payment_date'        => $paymentDateStr,
+                'renewal_date'        => $paymentDateStr,
+                'notes'               => $paymentData['notes'] ?? 'Client ERP Online Renewal',
             ];
 
             Http::timeout(8)->post($apiUrl . '/client/record-renewal', $apiPayload);
         } catch (\Throwable $e) {
             Log::error('Central admin_products HTTP sync error: ' . $e->getMessage());
+        }
+
+        // Clear TenantManager lookup cache so immediate re-login picks up renewed Active status
+        try {
+            $tenancy = app(TenantManager::class);
+            $tenancy->forgetCurrentCache();
+            if (!empty($domain)) {
+                $tenancy->forgetCachedHost($domain);
+            }
+            if (!empty($planDetails['setup_id'])) {
+                $tenancy->forgetCachedId((int) $planDetails['setup_id']);
+            }
+        } catch (\Throwable) {
         }
 
         return [
@@ -766,7 +1124,12 @@ class AdminProductService
                             $pStart = null;
                             $pEnd = null;
 
-                            if (!empty($item['description']) && preg_match('/Period:\s*([0-9]{4}-[0-9]{2}-[0-9]{2})\s*to\s*([0-9]{4}-[0-9]{2}-[0-9]{2})/i', $item['description'], $m)) {
+                            if (!empty($item['start_date']) && !empty($item['end_date'])) {
+                                $pStart = Carbon::parse($item['start_date'])->format('Y-m-d');
+                                $pEnd = Carbon::parse($item['end_date'])->format('Y-m-d');
+                            }
+
+                            if (!$pStart && !empty($item['description']) && preg_match('/Period:\s*([0-9]{4}-[0-9]{2}-[0-9]{2})\s*to\s*([0-9]{4}-[0-9]{2}-[0-9]{2})/i', $item['description'], $m)) {
                                 $pStart = $m[1];
                                 $pEnd = $m[2];
                             }
@@ -818,57 +1181,98 @@ class AdminProductService
             }
         }
 
-        // 4. Sync central transactions to local transactions table if local has missing records
+        // 4. Sync central transactions to local transactions table (insert missing and update existing cycle/period metadata)
         if (!empty($centralTransactions)) {
             try {
+                $localTxCols = Schema::getColumnListing('transactions');
                 foreach ($centralTransactions as $ctx) {
                     $ref = !empty($ctx['razorpay_payment_id']) ? $ctx['razorpay_payment_id'] : ('admin_tx_' . ($ctx['id'] ?? uniqid()));
-                    $alreadyExists = Transaction::where('razorpay_payment_id', $ref)
+                    $existingLocal = Transaction::where('razorpay_payment_id', $ref)
                         ->orWhere(function ($q) use ($ctx) {
                             if (!empty($ctx['razorpay_order_id'])) {
                                 $q->where('razorpay_order_id', $ctx['razorpay_order_id']);
                             }
-                        })->exists();
+                        })->first();
 
-                    if (!$alreadyExists) {
-                        Transaction::create([
-                            'user_id'             => $user?->id,
-                            'plan_id'             => $user?->plan_id,
-                            'client_id'           => $ctx['client_id'] ?? 1,
-                            'razorpay_order_id'   => $ctx['razorpay_order_id'] ?? null,
-                            'razorpay_payment_id' => $ref,
-                            'razorpay_signature'  => $ctx['razorpay_signature'] ?? null,
-                            'amount'              => (float)($ctx['amount'] ?? 0),
-                            'currency'            => $ctx['currency'] ?? 'INR',
-                            'status'              => $ctx['status'] ?? 'paid',
-                            'payment_method'      => $ctx['payment_method'] ?? 'Razorpay',
-                            'payment_type'        => $ctx['payment_type'] ?? 'renewal',
-                            'period_start'        => $ctx['period_start'] ?? null,
-                            'period_end'          => $ctx['period_end'] ?? null,
-                            'description'         => $ctx['description'] ?? 'Plan Subscription',
-                            'gst_type'            => $ctx['gst_type'] ?? null,
-                            'gst_rate'            => $ctx['gst_rate'] ?? null,
-                            'base_amount'         => $ctx['base_amount'] ?? null,
-                            'tax_amount'          => $ctx['tax_amount'] ?? null,
-                            'cgst_amount'         => $ctx['cgst_amount'] ?? null,
-                            'sgst_amount'         => $ctx['sgst_amount'] ?? null,
-                            'igst_amount'         => $ctx['igst_amount'] ?? null,
-                            'total_amount'        => $ctx['total_amount'] ?? $ctx['amount'] ?? null,
-                            'client_gstin'        => $ctx['client_gstin'] ?? null,
-                            'created_at'          => $ctx['created_at'] ?? now(),
-                            'updated_at'          => $ctx['updated_at'] ?? now(),
-                        ]);
+                    $ctxCycles = max(1, (int) ($ctx['cycles_charged'] ?? 1));
+                    $ctxStart = $ctx['period_start'] ?? ($ctx['start_date'] ?? null);
+                    $ctxEnd = $ctx['period_end'] ?? ($ctx['end_date'] ?? null);
+                    $ctxIsRenewal = strtolower((string) ($ctx['payment_type'] ?? 'renewal')) === 'renewal';
+                    if ($ctxIsRenewal && $ctxEnd && $ctxCycles > 1) {
+                        $ctxExpectedStart = Carbon::parse(substr((string) $ctxEnd, 0, 10))->subMonths($ctxCycles)->format('Y-m-d');
+                        if (!$ctxStart || substr((string) $ctxStart, 0, 10) > $ctxExpectedStart) {
+                            $ctxStart = $ctxExpectedStart;
+                        }
+                    }
+
+                    $syncPayload = [
+                        'user_id'             => $user?->id,
+                        'plan_id'             => $user?->plan_id,
+                        'client_id'           => $ctx['client_id'] ?? 1,
+                        'razorpay_order_id'   => $ctx['razorpay_order_id'] ?? null,
+                        'razorpay_payment_id' => $ref,
+                        'razorpay_signature'  => $ctx['razorpay_signature'] ?? null,
+                        'amount'              => (float)($ctx['amount'] ?? 0),
+                        'currency'            => $ctx['currency'] ?? 'INR',
+                        'status'              => $ctx['status'] ?? 'paid',
+                        'payment_method'      => $ctx['payment_method'] ?? 'Razorpay',
+                        'payment_type'        => $ctx['payment_type'] ?? 'renewal',
+                        'period_start'        => $ctxStart ? substr((string) $ctxStart, 0, 10) : null,
+                        'period_end'          => $ctxEnd ? substr((string) $ctxEnd, 0, 10) : null,
+                        'cycles_charged'      => $ctxCycles,
+                        'unit_amount'         => isset($ctx['unit_amount']) ? (float) $ctx['unit_amount'] : null,
+                        'discount_amount'     => isset($ctx['discount_amount']) ? (float) $ctx['discount_amount'] : 0.0,
+                        'anchor_mode'         => $ctx['anchor_mode'] ?? null,
+                        'description'         => $ctx['description'] ?? 'Plan Subscription',
+                        'gst_type'            => $ctx['gst_type'] ?? null,
+                        'gst_rate'            => $ctx['gst_rate'] ?? null,
+                        'base_amount'         => $ctx['base_amount'] ?? null,
+                        'tax_amount'          => $ctx['tax_amount'] ?? null,
+                        'cgst_amount'         => $ctx['cgst_amount'] ?? null,
+                        'sgst_amount'         => $ctx['sgst_amount'] ?? null,
+                        'igst_amount'         => $ctx['igst_amount'] ?? null,
+                        'total_amount'        => $ctx['total_amount'] ?? $ctx['amount'] ?? null,
+                        'client_gstin'        => $ctx['client_gstin'] ?? null,
+                        'created_at'          => $ctx['created_at'] ?? now(),
+                        'updated_at'          => $ctx['updated_at'] ?? now(),
+                    ];
+                    if (!empty($localTxCols)) {
+                        $syncPayload = array_intersect_key($syncPayload, array_flip($localTxCols));
+                    }
+
+                    if ($existingLocal) {
+                        $existingLocal->update(array_filter([
+                            'period_start'    => $syncPayload['period_start'] ?? null,
+                            'period_end'      => $syncPayload['period_end'] ?? null,
+                            'cycles_charged'  => $syncPayload['cycles_charged'] ?? null,
+                            'unit_amount'     => $syncPayload['unit_amount'] ?? null,
+                            'discount_amount' => $syncPayload['discount_amount'] ?? null,
+                            'anchor_mode'     => $syncPayload['anchor_mode'] ?? null,
+                        ], static fn ($v) => $v !== null));
+                    } else {
+                        Transaction::create($syncPayload);
                     }
                 }
-                // Reload fresh local list
-                $localTransactions = Transaction::orderBy('id', 'desc')->get()->map(function ($tx) {
-                    $item = $tx->toArray();
-                    if (empty($item['period_start']) && $tx->created_at) {
-                        $item['period_start'] = Carbon::parse($tx->created_at)->format('Y-m-d');
-                        $item['period_end']   = Carbon::parse($tx->created_at)->addYear()->format('Y-m-d');
+                // Return central transactions directly when available (preserves central IDs, cycles_charged, unit_amount, and full period)
+                return array_map(function ($ctx) {
+                    $item = (array) $ctx;
+                    $cyclesCnt = max(1, (int) ($item['cycles_charged'] ?? 1));
+                    $rawS = $item['period_start'] ?? ($item['start_date'] ?? null);
+                    $rawE = $item['period_end'] ?? ($item['end_date'] ?? null);
+                    if ($rawS) {
+                        $item['period_start'] = substr((string) $rawS, 0, 10);
+                    }
+                    if ($rawE) {
+                        $item['period_end'] = substr((string) $rawE, 0, 10);
+                    }
+                    if (strtolower((string) ($item['payment_type'] ?? '')) === 'renewal' && !empty($item['period_end']) && $cyclesCnt > 1) {
+                        $expStart = Carbon::parse($item['period_end'])->subMonths($cyclesCnt)->format('Y-m-d');
+                        if (empty($item['period_start']) || $item['period_start'] > $expStart) {
+                            $item['period_start'] = $expStart;
+                        }
                     }
                     return $item;
-                })->toArray();
+                }, $centralTransactions);
             } catch (\Throwable $e) {
                 Log::warning('Sync central transactions to local failed: ' . $e->getMessage());
             }
@@ -909,9 +1313,14 @@ class AdminProductService
      */
     public function getDynamicDomain(?User $user = null): string
     {
-        // 1. From active incoming request host
+        // 0. From active resolved tenant context (especially important on central multi-tenant hosts like erp.fableadtech.com)
+        if (function_exists('tenant') && !empty(tenant('domain'))) {
+            return $this->normalizeDomain((string) tenant('domain'));
+        }
+
+        // 1. From active incoming request host when it is a client subdomain (not central/local host)
         $host = request()->getHost();
-        if (!empty($host) && !in_array($host, ['localhost', '127.0.0.1', '::1'], true) && !str_ends_with($host, '.test')) {
+        if (!empty($host) && !IdentifyTenant::isCentralHost($host) && !str_ends_with($host, '.test')) {
             return $this->normalizeDomain($host);
         }
 
@@ -964,7 +1373,6 @@ class AdminProductService
         $clean = preg_replace('#^www\.#i', '', $clean);
         return preg_replace('/:\d+$/', '', $clean);
     }
-
     /**
      * Get Helpline & Support settings dynamically from admin_products (DB -> HTTP API -> Fallbacks).
      */
@@ -1159,13 +1567,26 @@ class AdminProductService
         $satRaw = trim((string) ($raw['saturday_timing'] ?? ($fallback['saturday_timing'] ?? '10:00 AM – 1:00 PM')));
         $sunRaw = trim((string) ($raw['sunday_timing'] ?? ($fallback['sunday_timing'] ?? 'Closed')));
 
-        $monFriSchedule = $this->parseHelplineTiming($monFriRaw !== '' ? $monFriRaw : '10:00 AM – 6:00 PM');
-        $satSchedule = $this->parseHelplineTiming($satRaw !== '' ? $satRaw : '10:00 AM – 1:00 PM');
-        $sunSchedule = $this->parseHelplineTiming($sunRaw !== '' ? $sunRaw : 'Closed');
+        $monFriSchedule = array_merge([
+            'label' => 'Monday – Friday',
+            'short_label' => 'Mon–Fri',
+        ], $this->parseHelplineTiming($monFriRaw !== '' ? $monFriRaw : '10:00 AM – 6:00 PM'));
+
+        $satSchedule = array_merge([
+            'label' => 'Saturday',
+            'short_label' => 'Sat',
+        ], $this->parseHelplineTiming($satRaw !== '' ? $satRaw : '10:00 AM – 1:00 PM'));
+
+        $sunSchedule = array_merge([
+            'label' => 'Sunday',
+            'short_label' => 'Sun',
+        ], $this->parseHelplineTiming($sunRaw !== '' ? $sunRaw : 'Closed'));
 
         return [
             'is_active' => $isActive,
             'helpline_active' => $isActive ? '1' : '0',
+            'timezone' => 'Asia/Kolkata',
+            'timezone_label' => 'IST',
             'company_name' => $companyName,
             'phone' => $phone,
             'helpline_number' => $phone,
@@ -1298,10 +1719,14 @@ class AdminProductService
     }
 
     /**
-     * Check whether direct admin_erp connection is reachable.
+     * Check whether direct admin_erp connection is configured and reachable.
      */
     private function isAdminDbConnected(): bool
     {
+        if (! config('database.connections.admin_erp')) {
+            return false;
+        }
+
         try {
             DB::connection('admin_erp')->getPdo();
             return true;
