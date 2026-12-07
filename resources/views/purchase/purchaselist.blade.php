@@ -2254,7 +2254,7 @@
                     @if (app('hasPermission')(3, 'view'))
                         viewButton = `
                             <li>
-                                <a class="dropdown-item" href="javascript:void(0);" onclick="window.open('/purchase/invoice/pdf/' + ${o.id});">
+                                <a class="dropdown-item" href="/purchase-view/${o.id}">
                                     <i class="fas fa-eye"></i> View
                                 </a>
                             </li>
