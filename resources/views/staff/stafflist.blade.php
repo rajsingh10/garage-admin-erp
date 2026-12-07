@@ -200,6 +200,35 @@
 
         /* Mobile & Tablet: card layout */
         @media (max-width: 1024.98px) {
+            .search-set {
+                width: 100% !important;
+                margin-right: 0 !important;
+            }
+
+            .search-input {
+                width: 100% !important;
+                max-width: none !important;
+                margin: 0 !important;
+            }
+
+            .search-input input#search-input {
+                width: 100% !important;
+                max-width: none !important;
+                height: 42px;
+                border: 1px solid #e5eaf2;
+                border-radius: 6px;
+                padding-left: 38px !important;
+                font-size: 13px !important;
+                color: #092c4c;
+                background-color: #fff;
+            }
+
+            .search-input .btn-searchset {
+                left: 14px;
+                top: 50% !important;
+                transform: translateY(-50%) !important;
+            }
+
             table.datanew,
             .staff-details-row {
                 display: none !important;
