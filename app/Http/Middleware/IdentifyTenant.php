@@ -46,7 +46,18 @@ class IdentifyTenant
                     }
                 }
 
-                // If tenant is expired/inactive, logout and deny
+                // If tenant is expired/inactive, logout and deny (except public login/renewal endpoints)
+                if ($request->is('plan-renewal/*', 'plans/razorpay/*')) {
+                    if (is_array($e->context) && !empty($e->context['db']['database'])) {
+                        try {
+                            $this->tenancy->activate($e->context);
+                        } catch (\Throwable) {
+                            // Let controller resolve tenant DB if needed
+                        }
+                    }
+                    return $next($request);
+                }
+
                 if ($request->hasSession()) {
                     $request->session()->forget(['tenant_id', 'tenant']);
                 }
@@ -108,6 +119,8 @@ class IdentifyTenant
             $request->is('login') ||
             $request->is('logout') ||
             $request->is('auth/*') ||
+            $request->is('plan-renewal/*') ||
+            $request->is('plans/razorpay/*') ||
             $request->is('face-login*') ||
             $request->is('api/face-login*') ||
             $request->is('storage/*') ||
