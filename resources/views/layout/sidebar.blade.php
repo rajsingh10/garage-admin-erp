@@ -736,24 +736,42 @@
                 @endif
             </ul>
         </div>
-        @if (helpline_settings('is_active'))
-            <div class="sidebar-helpline-footer" style="margin: 14px 12px 18px; padding: 12px; background: #fffaf5; border: 1px solid #fde2c4; border-radius: 10px;">
-                <a href="javascript:void(0);" data-bs-toggle="modal" data-bs-target="#helplineModal" style="display: block; text-decoration: none; color: inherit;">
-                    <div class="d-flex align-items-center justify-content-between mb-1">
-                        <span style="font-size: 12px; font-weight: 700; color: #1b2850;">
-                            <i class="fas fa-headset me-1" style="color: #ff9f43;"></i> Helpline & Support
-                        </span>
-                        <i class="fas fa-chevron-right" style="font-size: 10px; color: #ff9f43;"></i>
-                    </div>
-                    <div style="font-size: 11px; color: #475569; line-height: 1.45;">
-                        <div><strong>Mon–Fri:</strong> {{ helpline_settings('mon_fri_short') }}</div>
-                        <div><strong>Sat:</strong> {{ helpline_settings('saturday_short') }}</div>
-                        <div><strong>Sun:</strong> {{ helpline_settings('sunday_short') }}</div>
-                    </div>
-                </a>
-            </div>
-        @endif
     </div>
+
+    @php
+        $sidebarHelpline = helpline_settings();
+        $sidebarHelplineActive = (bool) ($sidebarHelpline['is_active'] ?? true);
+    @endphp
+    @if ($sidebarHelplineActive)
+    <div class="sidebar-helpline-footer">
+        <div class="sidebar-helpline-box" role="button" tabindex="0" data-bs-toggle="modal" data-bs-target="#helplineSupportModal" title="Customer Helpline &amp; Support">
+            <div class="sidebar-helpline-top">
+                <div class="sidebar-helpline-title">
+                    <i class="fas fa-headset"></i>
+                    <span>Helpline</span>
+                </div>
+                <span class="sidebar-helpline-status helpline-status-badge-text">Online</span>
+            </div>
+            @php
+                $monFriCompact = str_replace(' – ', '–', $sidebarHelpline['schedule']['mon_fri']['short_time'] ?? '10 AM–6 PM');
+                $satCompact = str_replace(' – ', '–', $sidebarHelpline['schedule']['saturday']['short_time'] ?? '10 AM–1 PM');
+            @endphp
+            <div class="sidebar-helpline-details">
+                <div class="sidebar-helpline-times">
+                    <span class="sidebar-helpline-time-item">
+                        <span>{{ $sidebarHelpline['schedule']['mon_fri']['short_label'] ?? 'Mon–Fri' }}:</span>
+                        <strong>{{ $monFriCompact }}</strong>
+                    </span>
+                    <span class="sidebar-helpline-sep">|</span>
+                    <span class="sidebar-helpline-time-item">
+                        <span>{{ $sidebarHelpline['schedule']['saturday']['short_label'] ?? 'Sat' }}:</span>
+                        <strong>{{ $satCompact }}</strong>
+                    </span>
+                </div>
+            </div>
+        </div>
+    </div>
+    @endif
 </div>
 
 <style>
@@ -1047,6 +1065,154 @@
     #sidebar-menu ul li.submenu ul li.submenu ul li a.active span {
         color: #1b2850 !important;
     }
+
+    /* Pin Helpline Card at Bottom of Sidebar */
+    #sidebar {
+        display: flex !important;
+        flex-direction: column !important;
+        background: #ffffff;
+        overflow: hidden !important;
+    }
+
+    #sidebar > .slimScrollDiv {
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        height: auto !important;
+        width: 100% !important;
+        overflow: hidden !important;
+    }
+
+    #sidebar > .slimScrollDiv > .sidebar-inner,
+    #sidebar > .sidebar-inner {
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        height: 100% !important;
+        max-height: 100% !important;
+        width: 100% !important;
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+    }
+
+    .sidebar-helpline-footer {
+        flex: 0 0 auto;
+        padding: 8px 10px 9px;
+        background: #ffffff;
+        border-top: 1px solid #e8ebed;
+        z-index: 5;
+    }
+
+    /* Sidebar Helpline Card */
+    .sidebar-helpline-box {
+        margin-top: 0;
+        padding: 7px 9px;
+        border-radius: 9px;
+        background: linear-gradient(135deg, #fffaf5 0%, #fff3e6 100%);
+        border: 1px solid #fed7aa;
+        border-left: 3px solid #ff9f43;
+        cursor: pointer;
+        transition: all 0.2s ease;
+    }
+
+    .sidebar-helpline-box:hover {
+        border-color: #ff9f43;
+        box-shadow: 0 4px 12px rgba(255, 159, 67, 0.16);
+        transform: translateY(-1px);
+    }
+
+    .sidebar-helpline-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        margin-bottom: 5px;
+        padding-bottom: 5px;
+        border-bottom: 1px dashed rgba(249, 115, 22, 0.25);
+    }
+
+    .sidebar-helpline-title {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12.5px;
+        font-weight: 700;
+        color: #1b2850;
+    }
+
+    .sidebar-helpline-title i {
+        color: #f97316;
+        font-size: 13.5px;
+        width: 16px;
+        text-align: center;
+    }
+
+    .sidebar-helpline-status {
+        font-size: 9.5px;
+        font-weight: 700;
+        padding: 1.5px 6px;
+        border-radius: 999px;
+        background: #dcfce7;
+        color: #15803d;
+        white-space: nowrap;
+    }
+
+    .sidebar-helpline-status.is-closed {
+        background: #ffedd5;
+        color: #c2410c;
+    }
+
+    .sidebar-helpline-times {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 4px;
+        font-size: 9.8px;
+        line-height: 1.3;
+        color: #475569;
+        white-space: nowrap;
+    }
+
+    .sidebar-helpline-time-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+    }
+
+    .sidebar-helpline-time-item strong {
+        color: #1e293b;
+        font-weight: 600 !important;
+    }
+
+    .sidebar-helpline-sep {
+        color: #fdba74;
+        font-weight: 700;
+    }
+
+    @media (min-width: 991px) {
+        body.mini-sidebar:not(.expand-menu) .sidebar-helpline-footer {
+            padding: 8px 10px;
+        }
+
+        body.mini-sidebar:not(.expand-menu) .sidebar-helpline-box {
+            padding: 10px 6px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-left-width: 1px;
+        }
+
+        body.mini-sidebar:not(.expand-menu) .sidebar-helpline-top {
+            margin-bottom: 0;
+            padding-bottom: 0;
+            border-bottom: 0;
+            justify-content: center;
+        }
+
+        body.mini-sidebar:not(.expand-menu) .sidebar-helpline-title span,
+        body.mini-sidebar:not(.expand-menu) .sidebar-helpline-status,
+        body.mini-sidebar:not(.expand-menu) .sidebar-helpline-details {
+            display: none !important;
+        }
+    }
 </style>
 
 <script>
@@ -1154,5 +1320,15 @@
             jc.forEach(function(el) { el.style.removeProperty('display'); });
         }
         syncBranchSidebar();
+
+        var helplineBox = document.querySelector('.sidebar-helpline-box');
+        if (helplineBox) {
+            helplineBox.addEventListener('keydown', function (e) {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    helplineBox.click();
+                }
+            });
+        }
     });
 </script>

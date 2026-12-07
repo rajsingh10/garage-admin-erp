@@ -1,117 +1,669 @@
 @php
-    $helpline = helpline_settings();
-    $helplineActive = (bool) ($helpline['is_active'] ?? true);
-@endphp
+    $helplineConfig = helpline_settings();
+    $helplineIsActive = (bool) ($helplineConfig['is_active'] ?? true);
+    $helplineTz = $helplineConfig['timezone'] ?? 'Asia/Kolkata';
+    $helplineTzLabel = $helplineConfig['timezone_label'] ?? 'IST';
+    $helplineSchedule = $helplineConfig['schedule'] ?? [];
+    $helplinePhone = $helplineConfig['phone'] ?? '+91 9824734531';
+    $helplinePhoneHref = $helplineConfig['phone_href'] ?? 'tel:+919824734531';
+    $helplinePhoneHrefAttr = str_starts_with((string) $helplinePhoneHref, 'tel:') ? $helplinePhoneHref : 'tel:' . $helplinePhoneHref;
+    $helplineWhatsapp = $helplineConfig['whatsapp'] ?? '919824734531';
+    $helplineWhatsappDisplay = $helplineConfig['whatsapp_display'] ?? $helplinePhone;
+    $helplineEmail = $helplineConfig['email'] ?? 'info@fableadtechnolabs.com';
+    $helplineCompany = $helplineConfig['company_name'] ?? 'Fablead Developers Technolab';
 
-@if ($helplineActive)
-@php
-    $schedule = (array) ($helpline['schedule'] ?? []);
-    $istNow = \Carbon\Carbon::now('Asia/Kolkata');
-    $dow = (int) $istNow->dayOfWeek;
-    $nowMinutes = ($istNow->hour * 60) + $istNow->minute;
+    $nowIst = \Carbon\Carbon::now($helplineTz);
+    $dayOfWeek = $nowIst->dayOfWeek; // 0 = Sun, 1 = Mon ... 6 = Sat
+    $currentMinutes = ($nowIst->hour * 60) + $nowIst->minute;
 
-    $todayKey = $dow === 0 ? 'sunday' : ($dow === 6 ? 'saturday' : 'mon_fri');
-    $todaySlot = (array) ($schedule[$todayKey] ?? []);
+    $todayKey = $dayOfWeek === 0 ? 'sunday' : ($dayOfWeek === 6 ? 'saturday' : 'mon_fri');
+    $todaySchedule = $helplineSchedule[$todayKey] ?? [];
+    $isHelplineOpen = false;
+    $helplineHint = '';
 
-    $isOnlineNow = false;
-    if (empty($todaySlot['is_closed']) && isset($todaySlot['start_minutes'], $todaySlot['end_minutes'])) {
-        $isOnlineNow = $nowMinutes >= (int) $todaySlot['start_minutes'] && $nowMinutes < (int) $todaySlot['end_minutes'];
-    }
-
-    $hintText = 'Support is currently offline.';
-    if ($isOnlineNow && !empty($todaySlot['start_text']) && !empty($todaySlot['end_text'])) {
-        $hintText = 'Support team is available now (' . $todaySlot['start_text'] . ' – ' . $todaySlot['end_text'] . ' IST)';
-    } elseif (empty($todaySlot['is_closed']) && isset($todaySlot['start_minutes']) && $nowMinutes < (int) $todaySlot['start_minutes'] && !empty($todaySlot['start_text'])) {
-        $hintText = 'Support opens today at ' . $todaySlot['start_text'] . ' IST';
-    } else {
-        $dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    $findNextOpenText = function (int $fromDay) use ($helplineSchedule): string {
+        $dayNames = [0 => 'Sunday', 1 => 'Monday', 2 => 'Tuesday', 3 => 'Wednesday', 4 => 'Thursday', 5 => 'Friday', 6 => 'Saturday'];
         for ($offset = 1; $offset <= 7; $offset++) {
-            $nextDow = ($dow + $offset) % 7;
-            $nextKey = $nextDow === 0 ? 'sunday' : ($nextDow === 6 ? 'saturday' : 'mon_fri');
-            $nextSlot = (array) ($schedule[$nextKey] ?? []);
-            if (empty($nextSlot['is_closed']) && !empty($nextSlot['start_text']) && !empty($nextSlot['end_text'])) {
-                $dayLabel = $offset === 1 ? 'Tomorrow' : $dayNames[$nextDow];
-                $hintText = 'Support is offline. Next available: ' . $dayLabel . ' (' . $nextSlot['start_text'] . ' – ' . $nextSlot['end_text'] . ' IST)';
-                break;
+            $nextDay = ($fromDay + $offset) % 7;
+            $key = $nextDay === 0 ? 'sunday' : ($nextDay === 6 ? 'saturday' : 'mon_fri');
+            $sched = $helplineSchedule[$key] ?? [];
+            if (empty($sched['is_closed']) && !empty($sched['start_text'])) {
+                $dayLabel = $offset === 1 ? 'tomorrow' : ($dayNames[$nextDay] ?? 'next working day');
+                return $dayLabel . ' at ' . $sched['start_text'];
             }
         }
+        return '';
+    };
+
+    if (!empty($todaySchedule['is_closed'])) {
+        $nextOpen = $findNextOpenText($dayOfWeek);
+        $todayName = $dayOfWeek === 0 ? 'Sunday' : ($dayOfWeek === 6 ? 'Saturday' : 'today');
+        $helplineHint = 'Closed on ' . $todayName . '.' . ($nextOpen !== '' ? ' Support opens ' . $nextOpen . ' ' . $helplineTzLabel . '.' : '');
+    } elseif (isset($todaySchedule['start_minutes'], $todaySchedule['end_minutes']) && $todaySchedule['start_minutes'] !== null && $todaySchedule['end_minutes'] !== null) {
+        $startMin = (int) $todaySchedule['start_minutes'];
+        $endMin = (int) $todaySchedule['end_minutes'];
+        $startText = $todaySchedule['start_text'] ?? '';
+        $endText = $todaySchedule['end_text'] ?? '';
+
+        $isHelplineOpen = $currentMinutes >= $startMin && $currentMinutes < $endMin;
+        if ($isHelplineOpen) {
+            $helplineHint = ($dayOfWeek === 6 ? 'Saturday support is active until ' : 'Our support desk is active right now until ') . $endText . ' ' . $helplineTzLabel . '.';
+        } elseif ($currentMinutes < $startMin) {
+            $helplineHint = 'Support opens today at ' . $startText . ' ' . $helplineTzLabel . '.';
+        } else {
+            $nextOpen = $findNextOpenText($dayOfWeek);
+            $helplineHint = $nextOpen !== '' ? 'Support opens ' . $nextOpen . ' ' . $helplineTzLabel . '.' : 'Support is currently closed.';
+        }
+    } else {
+        $isHelplineOpen = $helplineIsActive;
+        $helplineHint = 'Support hours: ' . ($todaySchedule['time_text'] ?? 'Available') . '.';
     }
 @endphp
+@if($helplineIsActive)
 
-<div class="modal fade" id="helplineModal" tabindex="-1" aria-labelledby="helplineModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered" style="max-width: 440px;">
-        <div class="modal-content" style="border-radius: 16px; border: none; overflow: hidden; box-shadow: 0 20px 50px rgba(15, 23, 42, 0.2);">
-            <div class="modal-header" style="background: linear-gradient(135deg, #1b2850 0%, #2b3d75 100%); color: #fff; border-bottom: none; padding: 18px 20px;">
-                <div>
-                    <h5 class="modal-title d-flex align-items-center gap-2 mb-1" id="helplineModalLabel" style="font-weight: 700; font-size: 16px; color: #fff;">
-                        <i class="fas fa-headset" style="color: #ff9f43;"></i>
-                        <span>{{ $helpline['company_name'] ?? 'Fablead Developers Technolab' }}</span>
-                    </h5>
-                    <div class="d-flex align-items-center gap-2">
-                        <span id="helplineModalStatusPill" class="helpline-status-pill {{ $isOnlineNow ? 'online' : 'offline' }}">
-                            <span class="helpline-pill-dot"></span>
-                            <span id="helplineModalStatusText">{{ $isOnlineNow ? 'Online Now' : 'Offline' }}</span>
-                        </span>
+<style>
+    /* Helpline Modal Styles */
+    .helpline-modal .modal-dialog {
+        max-width: 400px;
+    }
+
+    .helpline-modal .modal-content {
+        border: 0;
+        border-radius: 14px;
+        overflow: hidden;
+        box-shadow: 0 18px 44px rgba(15, 23, 42, 0.22);
+        background-color: #ffffff;
+    }
+
+    .helpline-modal-header {
+        background: linear-gradient(135deg, #1b2850 0%, #273b73 100%);
+        padding: 13px 16px;
+        color: #ffffff;
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+    }
+
+    .helpline-header-brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+    }
+
+    .helpline-headset-badge {
+        width: 38px;
+        height: 38px;
+        min-width: 38px;
+        border-radius: 10px;
+        background: linear-gradient(135deg, #ff9f43 0%, #f97316 100%);
+        color: #ffffff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 16px;
+        box-shadow: 0 6px 14px rgba(255, 159, 67, 0.35);
+    }
+
+    .helpline-header-text h5 {
+        margin: 0 0 1px;
+        font-size: 15px;
+        font-weight: 700;
+        color: #ffffff;
+        line-height: 1.25;
+    }
+
+    .helpline-header-text p {
+        margin: 0;
+        font-size: 11px;
+        color: rgba(255, 255, 255, 0.78);
+        line-height: 1.3;
+    }
+
+    .helpline-modal-close {
+        width: 28px;
+        height: 28px;
+        min-width: 28px;
+        border-radius: 50%;
+        border: none;
+        background: rgba(255, 255, 255, 0.16);
+        color: #ffffff;
+        font-size: 16px;
+        line-height: 1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: background-color 0.2s ease, transform 0.2s ease;
+    }
+
+    .helpline-modal-close:hover {
+        background: rgba(255, 255, 255, 0.28);
+        transform: scale(1.06);
+    }
+
+    .helpline-modal-body {
+        padding: 14px 16px 16px;
+    }
+
+    .helpline-live-banner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 9px 11px;
+        border-radius: 10px;
+        margin-bottom: 12px;
+        border: 1px solid transparent;
+    }
+
+    .helpline-live-banner.is-open {
+        background-color: #f0fdf4;
+        border-color: #bbf7d0;
+    }
+
+    .helpline-live-banner.is-closed {
+        background-color: #fff7ed;
+        border-color: #fed7aa;
+    }
+
+    .helpline-status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 11px;
+        font-weight: 700;
+        padding: 3px 8px;
+        border-radius: 999px;
+        white-space: nowrap;
+        flex-shrink: 0;
+    }
+
+    .helpline-status-pill.is-open {
+        background-color: #dcfce7;
+        color: #15803d;
+    }
+
+    .helpline-status-pill.is-closed {
+        background-color: #ffedd5;
+        color: #c2410c;
+    }
+
+    .helpline-pulse-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        display: inline-block;
+    }
+
+    .helpline-pulse-dot.is-open {
+        background-color: #16a34a;
+        box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.6);
+        animation: helplinePulse 1.8s infinite;
+    }
+
+    .helpline-pulse-dot.is-closed {
+        background-color: #ea580c;
+    }
+
+    @keyframes helplinePulse {
+        0% {
+            box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.55);
+        }
+        70% {
+            box-shadow: 0 0 0 7px rgba(22, 163, 74, 0);
+        }
+        100% {
+            box-shadow: 0 0 0 0 rgba(22, 163, 74, 0);
+        }
+    }
+
+    .helpline-live-hint {
+        font-size: 11.5px;
+        color: #475569;
+        font-weight: 500;
+        line-height: 1.35;
+        margin: 0;
+    }
+
+    .helpline-section-title {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.45px;
+        color: #64748b;
+        margin-bottom: 7px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+
+    .helpline-current-time-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 10.5px;
+        font-weight: 700;
+        text-transform: none;
+        letter-spacing: 0;
+        font-variant-numeric: tabular-nums;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background-color: #f1f5f9;
+        border: 1px solid #e2e8f0;
+        color: #1b2850;
+        white-space: nowrap;
+    }
+
+    .helpline-current-time-badge i {
+        color: #ff9f43;
+        font-size: 10px;
+    }
+
+    .helpline-hours-card {
+        background-color: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 3px 11px;
+        margin-bottom: 12px;
+    }
+
+    .helpline-hours-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 7px 2px;
+        border-bottom: 1px dashed #e2e8f0;
+        font-size: 12.5px;
+    }
+
+    .helpline-hours-row:last-child {
+        border-bottom: 0;
+    }
+
+    .helpline-hours-day {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        font-weight: 600;
+        color: #1e293b;
+    }
+
+    .helpline-hours-day i {
+        color: #ff9f43;
+        width: 14px;
+        text-align: center;
+        font-size: 12px;
+    }
+
+    .helpline-today-tag {
+        font-size: 9.5px;
+        font-weight: 700;
+        padding: 1.5px 6px;
+        border-radius: 999px;
+        background-color: rgba(255, 159, 67, 0.16);
+        color: #d97706;
+        text-transform: uppercase;
+        letter-spacing: 0.3px;
+    }
+
+    .helpline-hours-time {
+        font-weight: 700;
+        color: #1b2850;
+        white-space: nowrap;
+    }
+
+    .helpline-hours-row.is-sunday .helpline-hours-time {
+        color: #dc2626;
+    }
+
+    .helpline-contact-list {
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+    }
+
+    .helpline-contact-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 8px 11px;
+        border-radius: 10px;
+        border: 1px solid #e2e8f0;
+        background-color: #ffffff;
+        transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease;
+    }
+
+    .helpline-contact-item:hover {
+        border-color: #ff9f43;
+        box-shadow: 0 6px 16px rgba(27, 40, 80, 0.07);
+        transform: translateY(-1px);
+    }
+
+    .helpline-contact-left {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+    }
+
+    .helpline-contact-icon {
+        width: 32px;
+        height: 32px;
+        min-width: 32px;
+        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 14px;
+    }
+
+    .helpline-contact-icon.phone {
+        background-color: #fff3e6;
+        color: #f97316;
+    }
+
+    .helpline-contact-icon.whatsapp {
+        background-color: #e8f8ee;
+        color: #16a34a;
+    }
+
+    .helpline-contact-icon.email {
+        background-color: #eef2ff;
+        color: #4f46e5;
+    }
+
+    .helpline-contact-meta {
+        min-width: 0;
+    }
+
+    .helpline-contact-label {
+        display: block;
+        font-size: 10.5px;
+        font-weight: 600;
+        color: #64748b;
+        line-height: 1.2;
+    }
+
+    .helpline-contact-value {
+        display: block;
+        font-size: 12.5px;
+        font-weight: 700;
+        color: #1b2850;
+        text-decoration: none;
+        word-break: break-word;
+    }
+
+    .helpline-contact-actions {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        flex-shrink: 0;
+    }
+
+    .helpline-action-btn {
+        font-size: 11.5px;
+        font-weight: 600;
+        padding: 4px 9px;
+        border-radius: 7px;
+        border: 1px solid #e2e8f0;
+        background-color: #f8fafc;
+        color: #1b2850;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+
+    .helpline-action-btn:hover {
+        background-color: #1b2850;
+        border-color: #1b2850;
+        color: #ffffff;
+    }
+
+    .helpline-action-btn.primary {
+        background-color: #ff9f43;
+        border-color: #ff9f43;
+        color: #ffffff;
+    }
+
+    .helpline-action-btn.primary:hover {
+        background-color: #f08e32;
+        border-color: #f08e32;
+        color: #ffffff;
+    }
+
+    .helpline-action-btn.whatsapp {
+        background-color: #16a34a;
+        border-color: #16a34a;
+        color: #ffffff;
+    }
+
+    .helpline-action-btn.whatsapp:hover {
+        background-color: #15803d;
+        border-color: #15803d;
+        color: #ffffff;
+    }
+
+    /* Dark Mode Overrides */
+    :root[data-theme="dark"] .helpline-modal .modal-content {
+        background-color: #1e293b !important;
+        border: 1px solid #334155 !important;
+    }
+
+    :root[data-theme="dark"] .helpline-live-banner.is-open {
+        background-color: rgba(22, 163, 74, 0.14);
+        border-color: rgba(34, 197, 94, 0.35);
+    }
+
+    :root[data-theme="dark"] .helpline-live-banner.is-closed {
+        background-color: rgba(249, 115, 22, 0.14);
+        border-color: rgba(251, 146, 60, 0.35);
+    }
+
+    :root[data-theme="dark"] .helpline-live-hint,
+    :root[data-theme="dark"] .helpline-section-title,
+    :root[data-theme="dark"] .helpline-contact-label {
+        color: #94a3b8;
+    }
+
+    :root[data-theme="dark"] .helpline-current-time-badge {
+        background-color: #0f172a;
+        border-color: #334155;
+        color: #f1f5f9;
+    }
+
+    :root[data-theme="dark"] .helpline-hours-card,
+    :root[data-theme="dark"] .helpline-contact-item {
+        background-color: #0f172a;
+        border-color: #334155;
+    }
+
+    :root[data-theme="dark"] .helpline-hours-row {
+        border-bottom-color: #1e293b;
+    }
+
+    :root[data-theme="dark"] .helpline-hours-day,
+    :root[data-theme="dark"] .helpline-hours-time,
+    :root[data-theme="dark"] .helpline-contact-value {
+        color: #f1f5f9;
+    }
+
+    :root[data-theme="dark"] .helpline-hours-row.is-sunday .helpline-hours-time {
+        color: #f87171;
+    }
+
+    :root[data-theme="dark"] .helpline-action-btn {
+        background-color: #1e293b;
+        border-color: #334155;
+        color: #e2e8f0;
+    }
+
+    :root[data-theme="dark"] .helpline-action-btn:hover {
+        background-color: #334155;
+        color: #ffffff;
+    }
+
+    @media (max-width: 575px) {
+        .helpline-modal .modal-dialog {
+            margin: 0.75rem auto;
+            max-width: calc(100vw - 1.5rem);
+        }
+
+        .helpline-modal-header {
+            padding: 16px;
+        }
+
+        .helpline-modal-body {
+            padding: 16px;
+        }
+
+        .helpline-live-banner {
+            flex-direction: column;
+            align-items: flex-start;
+        }
+
+        .helpline-contact-item {
+            flex-direction: column;
+            align-items: flex-start;
+        }
+
+        .helpline-contact-actions {
+            width: 100%;
+            justify-content: flex-end;
+        }
+    }
+</style>
+
+<div class="modal fade helpline-modal" id="helplineSupportModal" tabindex="-1" aria-labelledby="helplineSupportModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="helpline-modal-header">
+                <div class="helpline-header-brand">
+                    <div class="helpline-headset-badge">
+                        <i class="fas fa-headset"></i>
+                    </div>
+                    <div class="helpline-header-text">
+                        <h5 id="helplineSupportModalLabel">Customer Helpline &amp; Support</h5>
+                        <p>{{ $helplineCompany }}</p>
                     </div>
                 </div>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                <button type="button" class="helpline-modal-close" data-bs-dismiss="modal" aria-label="Close">
+                    &times;
+                </button>
             </div>
 
-            <div class="modal-body" style="padding: 18px 20px; background: #fff;">
-                <div id="helplineModalStatusHint" style="font-size: 12.5px; color: #475569; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 9px 12px; margin-bottom: 14px;">
-                    {{ $hintText }}
+            <div class="helpline-modal-body">
+                {{-- Live Status Banner --}}
+                <div id="helplineLiveBanner" class="helpline-live-banner {{ $isHelplineOpen ? 'is-open' : 'is-closed' }}">
+                    <p id="helplineLiveHint" class="helpline-live-hint">{{ $helplineHint }}</p>
+                    <span id="helplineModalStatusPill" class="helpline-status-pill {{ $isHelplineOpen ? 'is-open' : 'is-closed' }}">
+                        <span id="helplineModalStatusDot" class="helpline-pulse-dot {{ $isHelplineOpen ? 'is-open' : 'is-closed' }}"></span>
+                        <span id="helplineModalStatusText">{{ $isHelplineOpen ? 'Online Now' : 'Offline' }}</span>
+                    </span>
                 </div>
 
-                <div class="d-flex flex-column gap-2 mb-3">
-                    <a href="{{ $helpline['phone_href'] ?? 'tel:+919824734531' }}" class="helpline-contact-row">
-                        <span class="helpline-contact-icon" style="background: #fff7ed; color: #ea580c;">
-                            <i class="fas fa-phone-alt"></i>
-                        </span>
-                        <div class="flex-grow-1 min-w-0">
-                            <div class="helpline-contact-label">Helpline Number</div>
-                            <div class="helpline-contact-value">{{ $helpline['phone'] ?? '+91 9824734531' }}</div>
+                {{-- Support Timings --}}
+                <div class="helpline-section-title">
+                    <span><i class="far fa-clock me-1"></i> Support Timings</span>
+                    <span id="helplineCurrentTimeBadge" class="helpline-current-time-badge" title="Current Time ({{ $helplineTzLabel }})">
+                        <i class="far fa-clock"></i>
+                        <span id="helplineCurrentTimeText">{{ $nowIst->format('g:i:s A') }} {{ $helplineTzLabel }}</span>
+                    </span>
+                </div>
+                <div class="helpline-hours-card">
+                    <div class="helpline-hours-row" data-helpline-day="mon_fri">
+                        <div class="helpline-hours-day">
+                            <i class="fas fa-briefcase"></i>
+                            <span>{{ $helplineSchedule['mon_fri']['label'] ?? 'Monday – Friday' }}</span>
+                            <span class="helpline-today-tag {{ $todayKey === 'mon_fri' ? '' : 'd-none' }}">Today</span>
                         </div>
-                        <i class="fas fa-chevron-right text-muted" style="font-size: 11px;"></i>
-                    </a>
+                        <span class="helpline-hours-time">{{ $helplineSchedule['mon_fri']['time_text'] ?? '10:00 AM – 6:00 PM' }}</span>
+                    </div>
 
-                    <a href="https://wa.me/{{ $helpline['whatsapp'] ?? '919824734531' }}" target="_blank" rel="noopener noreferrer" class="helpline-contact-row">
-                        <span class="helpline-contact-icon" style="background: #ecfdf5; color: #16a34a;">
-                            <i class="fab fa-whatsapp"></i>
-                        </span>
-                        <div class="flex-grow-1 min-w-0">
-                            <div class="helpline-contact-label">WhatsApp Support</div>
-                            <div class="helpline-contact-value">{{ $helpline['whatsapp_display'] ?? ($helpline['phone'] ?? '+91 9824734531') }}</div>
+                    <div class="helpline-hours-row" data-helpline-day="saturday">
+                        <div class="helpline-hours-day">
+                            <i class="fas fa-calendar-day"></i>
+                            <span>{{ $helplineSchedule['saturday']['label'] ?? 'Saturday' }}</span>
+                            <span class="helpline-today-tag {{ $todayKey === 'saturday' ? '' : 'd-none' }}">Today</span>
                         </div>
-                        <i class="fas fa-external-link-alt text-muted" style="font-size: 11px;"></i>
-                    </a>
+                        <span class="helpline-hours-time">{{ $helplineSchedule['saturday']['time_text'] ?? '10:00 AM – 1:00 PM' }}</span>
+                    </div>
 
-                    <a href="mailto:{{ $helpline['email'] ?? 'info@fableadtechnolabs.com' }}" class="helpline-contact-row">
-                        <span class="helpline-contact-icon" style="background: #eff6ff; color: #2563eb;">
-                            <i class="fas fa-envelope"></i>
-                        </span>
-                        <div class="flex-grow-1 min-w-0">
-                            <div class="helpline-contact-label">Support Email</div>
-                            <div class="helpline-contact-value">{{ $helpline['email'] ?? 'info@fableadtechnolabs.com' }}</div>
+                    <div class="helpline-hours-row is-sunday" data-helpline-day="sunday">
+                        <div class="helpline-hours-day">
+                            <i class="fas fa-calendar-times"></i>
+                            <span>{{ $helplineSchedule['sunday']['label'] ?? 'Sunday' }}</span>
+                            <span class="helpline-today-tag {{ $todayKey === 'sunday' ? '' : 'd-none' }}">Today</span>
                         </div>
-                        <i class="fas fa-chevron-right text-muted" style="font-size: 11px;"></i>
-                    </a>
+                        <span class="helpline-hours-time">{{ $helplineSchedule['sunday']['time_text'] ?? 'Closed' }}</span>
+                    </div>
                 </div>
 
-                <div style="background: #fffaf5; border: 1px dashed #fdba74; border-radius: 12px; padding: 12px 14px;">
-                    <div style="font-size: 12px; font-weight: 700; color: #c2410c; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.4px;">
-                        <i class="far fa-clock me-1"></i> Support Timings (IST)
+                {{-- Contact Channels --}}
+                <div class="helpline-section-title">
+                    <span><i class="fas fa-phone-volume me-1"></i> Reach Us</span>
+                </div>
+                <div class="helpline-contact-list">
+                    <div class="helpline-contact-item">
+                        <div class="helpline-contact-left">
+                            <div class="helpline-contact-icon phone">
+                                <i class="fas fa-phone-alt"></i>
+                            </div>
+                            <div class="helpline-contact-meta">
+                                <span class="helpline-contact-label">Helpline Number</span>
+                                <a href="{{ $helplinePhoneHrefAttr }}" class="helpline-contact-value">{{ $helplinePhone }}</a>
+                            </div>
+                        </div>
+                        <div class="helpline-contact-actions">
+                            <button type="button" class="helpline-action-btn" id="copyHelplinePhoneBtn" data-copy-phone="{{ $helplinePhone }}">
+                                <i class="far fa-copy"></i> <span>Copy</span>
+                            </button>
+                            <a href="{{ $helplinePhoneHrefAttr }}" class="helpline-action-btn primary">
+                                <i class="fas fa-phone"></i> Call
+                            </a>
+                        </div>
                     </div>
-                    <div class="helpline-timing-row">
-                        <span>Mon – Fri</span>
-                        <strong>{{ $helpline['monday_friday_timing'] ?? '10:00 AM – 6:00 PM' }}</strong>
+
+                    <div class="helpline-contact-item">
+                        <div class="helpline-contact-left">
+                            <div class="helpline-contact-icon whatsapp">
+                                <i class="fab fa-whatsapp"></i>
+                            </div>
+                            <div class="helpline-contact-meta">
+                                <span class="helpline-contact-label">WhatsApp Support</span>
+                                <span class="helpline-contact-value">{{ $helplineWhatsappDisplay }}</span>
+                            </div>
+                        </div>
+                        <div class="helpline-contact-actions">
+                            <a href="https://wa.me/{{ $helplineWhatsapp }}?text={{ urlencode('Hello, I need assistance with the ERP system.') }}" target="_blank" rel="noopener noreferrer" class="helpline-action-btn whatsapp">
+                                <i class="fab fa-whatsapp"></i> Chat
+                            </a>
+                        </div>
                     </div>
-                    <div class="helpline-timing-row">
-                        <span>Saturday</span>
-                        <strong>{{ $helpline['saturday_timing'] ?? '10:00 AM – 1:00 PM' }}</strong>
-                    </div>
-                    <div class="helpline-timing-row mb-0">
-                        <span>Sunday</span>
-                        <strong>{{ $helpline['sunday_timing'] ?? 'Closed' }}</strong>
+
+                    <div class="helpline-contact-item">
+                        <div class="helpline-contact-left">
+                            <div class="helpline-contact-icon email">
+                                <i class="fas fa-envelope"></i>
+                            </div>
+                            <div class="helpline-contact-meta">
+                                <span class="helpline-contact-label">Email Support</span>
+                                <a href="mailto:{{ $helplineEmail }}" class="helpline-contact-value">{{ $helplineEmail }}</a>
+                            </div>
+                        </div>
+                        <div class="helpline-contact-actions">
+                            <a href="mailto:{{ $helplineEmail }}?subject={{ rawurlencode('ERP Helpline Support Request') }}" class="helpline-action-btn">
+                                <i class="far fa-paper-plane"></i> Mail
+                            </a>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -119,165 +671,197 @@
     </div>
 </div>
 
-<style>
-    .helpline-status-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        font-size: 11px;
-        font-weight: 700;
-        padding: 3px 9px;
-        border-radius: 999px;
-    }
-    .helpline-status-pill.online {
-        background: rgba(34, 197, 94, 0.2);
-        color: #86efac;
-    }
-    .helpline-status-pill.offline {
-        background: rgba(248, 113, 113, 0.2);
-        color: #fca5a5;
-    }
-    .helpline-pill-dot {
-        width: 7px;
-        height: 7px;
-        border-radius: 50%;
-        background: currentColor;
-    }
-    .helpline-contact-row {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        padding: 10px 12px;
-        border: 1px solid #eef2f7;
-        border-radius: 12px;
-        text-decoration: none !important;
-        color: #1e293b;
-        transition: all 0.2s ease;
-        background: #fff;
-    }
-    .helpline-contact-row:hover {
-        border-color: #ff9f43;
-        background: #fffcf8;
-        transform: translateY(-1px);
-    }
-    .helpline-contact-icon {
-        width: 36px;
-        height: 36px;
-        min-width: 36px;
-        border-radius: 10px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 15px;
-    }
-    .helpline-contact-label {
-        font-size: 11px;
-        color: #64748b;
-        font-weight: 500;
-    }
-    .helpline-contact-value {
-        font-size: 13.5px;
-        font-weight: 700;
-        color: #1b2850;
-        word-break: break-word;
-    }
-    .helpline-timing-row {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        font-size: 12.5px;
-        color: #475569;
-        margin-bottom: 5px;
-    }
-    .helpline-timing-row strong {
-        color: #1b2850;
-        font-weight: 700;
-    }
-</style>
-
 <script>
-    (function() {
-        const helplineSchedule = @json($schedule);
-
-        function getIstDate() {
-            const now = new Date();
+    (function () {
+        function getIstParts() {
             try {
-                return new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
+                var now = new Date();
+                var formatter = new Intl.DateTimeFormat('en-US', {
+                    timeZone: @json($helplineTz),
+                    weekday: 'short',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    hour12: false
+                });
+                var parts = formatter.formatToParts(now);
+                var map = {};
+                parts.forEach(function (p) { map[p.type] = p.value; });
+                var dayMap = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+                var hour = parseInt(map.hour, 10);
+                if (hour === 24) hour = 0;
+                var minute = parseInt(map.minute, 10);
+                return {
+                    day: dayMap[map.weekday] !== undefined ? dayMap[map.weekday] : now.getDay(),
+                    minutes: (hour * 60) + minute
+                };
             } catch (e) {
-                return now;
+                var local = new Date();
+                return {
+                    day: local.getDay(),
+                    minutes: (local.getHours() * 60) + local.getMinutes()
+                };
             }
+        }
+
+        function updateLiveClock() {
+            var timeEl = document.getElementById('helplineCurrentTimeText');
+            if (!timeEl) return;
+            var tzLabel = @json($helplineTzLabel);
+            try {
+                var formatted = new Intl.DateTimeFormat('en-US', {
+                    timeZone: @json($helplineTz),
+                    hour: 'numeric',
+                    minute: '2-digit',
+                    second: '2-digit',
+                    hour12: true
+                }).format(new Date()).toUpperCase();
+                timeEl.textContent = formatted + ' ' + tzLabel;
+            } catch (e) {
+                var now = new Date();
+                timeEl.textContent = now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true }).toUpperCase() + ' ' + tzLabel;
+            }
+        }
+
+        var helplineScheduleData = @json($helplineSchedule);
+
+        function findNextOpenLabel(fromDay) {
+            var dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+            for (var offset = 1; offset <= 7; offset++) {
+                var nextDay = (fromDay + offset) % 7;
+                var key = nextDay === 0 ? 'sunday' : (nextDay === 6 ? 'saturday' : 'mon_fri');
+                var sched = helplineScheduleData[key] || {};
+                if (!sched.is_closed && sched.start_text) {
+                    var dayLabel = offset === 1 ? 'tomorrow' : dayNames[nextDay];
+                    return dayLabel + ' at ' + sched.start_text;
+                }
+            }
+            return '';
         }
 
         function refreshHelplineStatus() {
-            if (!helplineSchedule || typeof helplineSchedule !== 'object') return;
+            var ist = getIstParts();
+            var d = ist.day;
+            var m = ist.minutes;
+            var tzLabel = @json($helplineTzLabel);
+            var isOpen = false;
+            var hint = '';
+            var todayKey = d === 0 ? 'sunday' : (d === 6 ? 'saturday' : 'mon_fri');
+            var todaySched = helplineScheduleData[todayKey] || {};
 
-            const istNow = getIstDate();
-            const dow = istNow.getDay(); // 0=Sun, 1..5=Mon-Fri, 6=Sat
-            const mins = (istNow.getHours() * 60) + istNow.getMinutes();
+            if (todaySched.is_closed) {
+                var dayName = d === 0 ? 'Sunday' : (d === 6 ? 'Saturday' : 'today');
+                var nextClosedOpen = findNextOpenLabel(d);
+                hint = 'Closed on ' + dayName + '.' + (nextClosedOpen ? ' Support opens ' + nextClosedOpen + ' ' + tzLabel + '.' : '');
+            } else if (typeof todaySched.start_minutes === 'number' && typeof todaySched.end_minutes === 'number') {
+                var startMin = todaySched.start_minutes;
+                var endMin = todaySched.end_minutes;
+                isOpen = m >= startMin && m < endMin;
+                if (isOpen) {
+                    hint = (d === 6 ? 'Saturday support is active until ' : 'Our support desk is active right now until ') + (todaySched.end_text || '') + ' ' + tzLabel + '.';
+                } else if (m < startMin) {
+                    hint = 'Support opens today at ' + (todaySched.start_text || '') + ' ' + tzLabel + '.';
+                } else {
+                    var nextOpen = findNextOpenLabel(d);
+                    hint = nextOpen ? ('Support opens ' + nextOpen + ' ' + tzLabel + '.') : 'Support is currently closed.';
+                }
+            } else {
+                isOpen = true;
+                hint = 'Support hours: ' + (todaySched.time_text || 'Available') + '.';
+            }
 
-            const todayKey = dow === 0 ? 'sunday' : (dow === 6 ? 'saturday' : 'mon_fri');
-            const todaySlot = helplineSchedule[todayKey] || {};
+            var banner = document.getElementById('helplineLiveBanner');
+            var pill = document.getElementById('helplineModalStatusPill');
+            var dot = document.getElementById('helplineModalStatusDot');
+            var statusText = document.getElementById('helplineModalStatusText');
+            var hintEl = document.getElementById('helplineLiveHint');
 
-            const hasValidWindow = !todaySlot.is_closed
-                && todaySlot.start_minutes !== null && todaySlot.start_minutes !== undefined
-                && todaySlot.end_minutes !== null && todaySlot.end_minutes !== undefined;
-
-            const isOnline = hasValidWindow
-                && mins >= Number(todaySlot.start_minutes)
-                && mins < Number(todaySlot.end_minutes);
-
-            const statusPill = document.getElementById('helplineModalStatusPill');
-            const statusText = document.getElementById('helplineModalStatusText');
-            const statusHint = document.getElementById('helplineModalStatusHint');
-            const headerDot = document.getElementById('headerHelplineDot');
-            const menuBadge = document.getElementById('menuHelplineBadge');
-            const mobileBadge = document.getElementById('mobileMenuHelplineBadge');
-
-            if (statusPill) {
-                statusPill.classList.toggle('online', isOnline);
-                statusPill.classList.toggle('offline', !isOnline);
+            if (banner) {
+                banner.classList.toggle('is-open', isOpen);
+                banner.classList.toggle('is-closed', !isOpen);
+            }
+            if (pill) {
+                pill.classList.toggle('is-open', isOpen);
+                pill.classList.toggle('is-closed', !isOpen);
+            }
+            if (dot) {
+                dot.classList.toggle('is-open', isOpen);
+                dot.classList.toggle('is-closed', !isOpen);
             }
             if (statusText) {
-                statusText.textContent = isOnline ? 'Online Now' : 'Offline';
+                statusText.textContent = isOpen ? 'Online Now' : 'Offline';
             }
-            if (headerDot) {
-                headerDot.style.backgroundColor = isOnline ? '#22c55e' : '#ef4444';
+            if (hintEl) {
+                hintEl.textContent = hint;
             }
-            [menuBadge, mobileBadge].forEach(function(badge) {
-                if (!badge) return;
-                badge.textContent = isOnline ? 'Online' : 'Closed';
-                badge.style.backgroundColor = isOnline ? '#dcfce7' : '#fee2e2';
-                badge.style.color = isOnline ? '#15803d' : '#b91c1c';
+
+            document.querySelectorAll('[data-helpline-day]').forEach(function (row) {
+                var tag = row.querySelector('.helpline-today-tag');
+                if (tag) {
+                    tag.classList.toggle('d-none', row.getAttribute('data-helpline-day') !== todayKey);
+                }
             });
 
-            if (statusHint) {
-                let hint = 'Support is currently offline.';
-                if (isOnline && todaySlot.start_text && todaySlot.end_text) {
-                    hint = 'Support team is available now (' + todaySlot.start_text + ' – ' + todaySlot.end_text + ' IST)';
-                } else if (hasValidWindow && mins < Number(todaySlot.start_minutes) && todaySlot.start_text) {
-                    hint = 'Support opens today at ' + todaySlot.start_text + ' IST';
-                } else {
-                    const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-                    for (let offset = 1; offset <= 7; offset++) {
-                        const nextDow = (dow + offset) % 7;
-                        const nextKey = nextDow === 0 ? 'sunday' : (nextDow === 6 ? 'saturday' : 'mon_fri');
-                        const nextSlot = helplineSchedule[nextKey] || {};
-                        if (!nextSlot.is_closed && nextSlot.start_text && nextSlot.end_text) {
-                            const dayLabel = offset === 1 ? 'Tomorrow' : dayNames[nextDow];
-                            hint = 'Support is offline. Next available: ' + dayLabel + ' (' + nextSlot.start_text + ' – ' + nextSlot.end_text + ' IST)';
-                            break;
-                        }
-                    }
-                }
-                statusHint.textContent = hint;
-            }
+            document.querySelectorAll('.helpline-status-dot-indicator').forEach(function (el) {
+                el.classList.toggle('is-open', isOpen);
+                el.classList.toggle('is-closed', !isOpen);
+            });
+
+            document.querySelectorAll('.helpline-status-badge-text').forEach(function (el) {
+                el.textContent = isOpen ? 'Online' : 'Closed';
+                el.classList.toggle('is-open', isOpen);
+                el.classList.toggle('is-closed', !isOpen);
+            });
         }
 
-        document.addEventListener('DOMContentLoaded', function() {
+        document.addEventListener('DOMContentLoaded', function () {
+            var modalEl = document.getElementById('helplineSupportModal');
+            if (modalEl && modalEl.parentElement !== document.body) {
+                document.body.appendChild(modalEl);
+            }
+
+            updateLiveClock();
             refreshHelplineStatus();
-            setInterval(refreshHelplineStatus, 60000);
+            setInterval(function () {
+                updateLiveClock();
+                refreshHelplineStatus();
+            }, 1000);
+
+            if (modalEl) {
+                modalEl.addEventListener('show.bs.modal', function () {
+                    updateLiveClock();
+                    refreshHelplineStatus();
+                });
+            }
+
+            var copyBtn = document.getElementById('copyHelplinePhoneBtn');
+            if (copyBtn) {
+                copyBtn.addEventListener('click', function () {
+                    var phone = copyBtn.getAttribute('data-copy-phone') || '';
+                    if (!phone) return;
+                    var onCopied = function () {
+                        var origHtml = copyBtn.innerHTML;
+                        copyBtn.innerHTML = '<i class="fas fa-check text-success"></i> <span>Copied</span>';
+                        setTimeout(function () {
+                            copyBtn.innerHTML = origHtml;
+                        }, 1800);
+                    };
+
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                        navigator.clipboard.writeText(phone).then(onCopied).catch(function () {});
+                    } else {
+                        var temp = document.createElement('input');
+                        temp.value = phone;
+                        document.body.appendChild(temp);
+                        temp.select();
+                        try {
+                            document.execCommand('copy');
+                            onCopied();
+                        } catch (e) {}
+                        document.body.removeChild(temp);
+                    }
+                });
+            }
         });
-        window.refreshHelplineStatus = refreshHelplineStatus;
     })();
 </script>
 @endif

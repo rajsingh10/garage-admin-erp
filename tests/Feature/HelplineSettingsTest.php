@@ -76,7 +76,7 @@ class HelplineSettingsTest extends TestCase
         $this->assertNull($sun['end_minutes']);
 
         $modalHtml = view('partials.helpline')->render();
-        $this->assertStringContainsString('id="helplineModal"', $modalHtml);
+        $this->assertStringContainsString('id="helplineSupportModal"', $modalHtml);
         $this->assertStringContainsString('Garage Pro Support', $modalHtml);
         $this->assertStringContainsString('tel:+919876543210', $modalHtml);
         $this->assertStringContainsString('https://wa.me/919876543210', $modalHtml);
