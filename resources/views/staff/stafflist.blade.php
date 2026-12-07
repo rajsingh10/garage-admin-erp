@@ -180,8 +180,8 @@
             background: #c82333;
         }
 
-        /* Desktop: show all columns, hide Details column */
-        @media (min-width: 769px) {
+        /* Desktop: show all columns, hide Details column & mobile cards */
+        @media (min-width: 1025px) {
             table.datanew thead th,
             table.datanew tbody td {
                 display: table-cell !important;
@@ -192,60 +192,147 @@
                 display: none !important;
             }
 
+            .staff-details-row,
+            #mobile-staff-container {
+                display: none !important;
+            }
+        }
+
+        /* Mobile & Tablet: card layout */
+        @media (max-width: 1024.98px) {
+            table.datanew,
             .staff-details-row {
                 display: none !important;
             }
-        }
 
-        /* Mobile: hide non-essential columns, show Details toggle */
-        @media (max-width: 768px) {
-            table.datanew thead th:nth-child(n+3),
-            table.datanew tbody td:nth-child(n+3) {
-                display: none !important;
-            }
-
-            table.datanew {
-                table-layout: fixed;
-                width: 100% !important;
-            }
-
-            table.datanew thead th:first-child,
-            table.datanew tbody td:first-child {
-                width: 80% !important;
-            }
-
-            table.datanew thead th.details-column,
-            table.datanew tbody td:nth-child(2) {
-                display: table-cell !important;
-                text-align: center;
-                vertical-align: middle;
-                width: 20% !important;
-            }
-
-            .search-set {
-                margin-right: 1rem !important;
-            }
-
-            .table-responsive {
-                overflow-x: auto;
-                -webkit-overflow-scrolling: touch !important;
+            #mobile-staff-container {
+                display: grid !important;
+                grid-template-columns: 1fr;
+                gap: 10px;
             }
         }
 
-        /* Tablet specific */
-        @media screen and (width: 768px) {
-            .table-responsive {
-                overflow-x: auto !important;
-                -webkit-overflow-scrolling: touch !important;
+        @media (min-width: 768px) and (max-width: 1024.98px) {
+            #mobile-staff-container {
+                grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+                gap: 12px !important;
             }
+        }
 
-            table.datanew thead th.details-column,
-            table.datanew tbody td:nth-child(2) {
-                display: table-cell !important;
-                width: 60px !important;
-                min-width: 60px !important;
-                max-width: 60px !important;
-            }
+        .ms-card {
+            background: #fff;
+            border: 1px solid #eef0f4;
+            border-radius: 10px;
+            padding: 9px 10px;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+        }
+
+        .ms-top {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .ms-avatar {
+            width: 38px;
+            height: 38px;
+            min-width: 38px;
+            border-radius: 8px;
+            object-fit: cover;
+            border: 1px solid #e2e8f0;
+        }
+
+        .ms-name {
+            font-size: 13px;
+            font-weight: 700;
+            color: #1b2850;
+            word-break: break-word;
+            line-height: 1.2;
+        }
+
+        .ms-sub {
+            font-size: 10.5px;
+            color: #64748b;
+            font-family: monospace;
+        }
+
+        .ms-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 6px 8px;
+            margin-top: 7px;
+            padding-top: 7px;
+            border-top: 1px dashed #e5e7eb;
+            align-items: start;
+        }
+
+        .ms-item {
+            min-width: 0;
+        }
+
+        .ms-label {
+            display: block;
+            font-size: 9.5px;
+            font-weight: 600;
+            color: #64748b;
+            line-height: 1.15;
+            margin-bottom: 1px;
+        }
+
+        .ms-val {
+            display: block;
+            font-size: 11px;
+            font-weight: 700;
+            color: #1b2850;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            line-height: 1.25;
+        }
+
+        .ms-actions {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .ms-action-icon {
+            width: 24px;
+            height: 24px;
+            border-radius: 6px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 11px;
+            color: #1b2850;
+            text-decoration: none;
+        }
+
+        .ms-action-icon.text-danger {
+            color: #ea5455 !important;
+        }
+
+        :root[data-theme="dark"] .ms-card {
+            background: #0f172a !important;
+            border-color: rgba(255, 255, 255, 0.12) !important;
+        }
+
+        :root[data-theme="dark"] .ms-name,
+        :root[data-theme="dark"] .ms-val {
+            color: #f8fafc !important;
+        }
+
+        :root[data-theme="dark"] .ms-label,
+        :root[data-theme="dark"] .ms-sub {
+            color: #94a3b8 !important;
+        }
+
+        :root[data-theme="dark"] .ms-action-icon {
+            background: #1e293b !important;
+            border-color: #334155 !important;
+            color: #f8fafc !important;
         }
 
         /* Fade out */
@@ -313,6 +400,8 @@
                         </tbody>
                     </table>
                 </div>
+
+                <div id="mobile-staff-container" class="d-none"></div>
 
                 <!-- Pagination Controls -->
                 <div class="pagination-controls d-flex flex-column flex-md-row justify-content-between align-items-center mt-3">
@@ -514,6 +603,7 @@
 
                             // Build table rows
                             let tableBody = [];
+                            let mobileCardsHtml = '';
                             window.staffDataMap = {};
 
                             function capitalizeWords(str) {
@@ -525,9 +615,10 @@
 
                             staffs.forEach((staff) => {
                                 let staffName = capitalizeWords(staff.name);
+                                let defaultStaffImg = '{{ image_path("admin/assets/img/customer/customer5.jpg") }}';
                                 let imageUrl = staff.profile_image
-                                    ? '{{ env('ImagePath') . '/storage/' }}' + staff.profile_image
-                                    : '{{ env('ImagePath') . 'admin/assets/img/customer/customer5.jpg' }}';
+                                    ? '{{ image_path("storage/") }}' + String(staff.profile_image).replace(/^\/+/, '').replace(/^storage\/+/, '')
+                                    : defaultStaffImg;
 
                                 // Store staff data for expandable row
                                 window.staffDataMap[staff.id] = {
@@ -592,13 +683,54 @@
                                     staff.pan_number || 'N/A',
                                     actionButtons,     // col 9: Action (desktop only)
                                 ]);
+
+                                mobileCardsHtml += `
+                                    <div class="ms-card">
+                                        <div class="ms-top">
+                                            <img src="${imageUrl}" alt="staff" class="ms-avatar" onerror="this.onerror=null;this.src='${defaultStaffImg}';">
+                                            <div style="min-width:0;">
+                                                <span class="ms-label">Staff Name</span>
+                                                <div class="ms-name">${staffName}</div>
+                                                ${staff.username ? `<div class="ms-sub">@${staff.username}</div>` : ''}
+                                            </div>
+                                        </div>
+                                        <div class="ms-grid">
+                                            <div class="ms-item">
+                                                <span class="ms-label">Email</span>
+                                                <span class="ms-val">${staff.email || 'N/A'}</span>
+                                            </div>
+                                            <div class="ms-item">
+                                                <span class="ms-label">Phone</span>
+                                                <span class="ms-val">${staff.phone || 'N/A'}</span>
+                                            </div>
+                                            <div class="ms-item">
+                                                <span class="ms-label">Department</span>
+                                                <span class="ms-val">${staff.department_name || staff.department || 'N/A'}</span>
+                                            </div>
+                                            <div class="ms-item">
+                                                <span class="ms-label">Designation</span>
+                                                <span class="ms-val">${staff.designation_name || staff.designation || 'N/A'}</span>
+                                            </div>
+                                            <div class="ms-item">
+                                                <span class="ms-label">Action</span>
+                                                <div class="ms-actions">
+                                                    <a class="ms-action-icon" href="/staff-view/${staff.id}" title="View"><i class="fas fa-eye"></i></a>
+                                                    <a class="ms-action-icon" href="/edit-staff/${staff.id}" title="Edit"><i class="fas fa-edit"></i></a>
+                                                    <a class="ms-action-icon text-danger delete-staff" data-id="${staff.id}" href="javascript:void(0);" title="Delete"><i class="fas fa-trash-alt"></i></a>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                `;
                             });
 
                             table.clear().rows.add(tableBody).draw();
+                            $('#mobile-staff-container').removeClass('d-none').html(mobileCardsHtml || '<div class="text-center p-4">No staff found</div>');
 
                         } else {
                             table.clear().draw();
                             $(".datanew tbody").html('<tr><td colspan="9">No staff found</td></tr>');
+                            $('#mobile-staff-container').removeClass('d-none').html('<div class="text-center p-4">No staff found</div>');
                             $('.pagination-controls').hide();
                         }
                     },
@@ -606,6 +738,7 @@
                         console.error("Error fetching staff:", xhr);
                         table.clear().draw();
                         $(".datanew tbody").html('<tr><td colspan="9">Error loading staff data</td></tr>');
+                        $('#mobile-staff-container').removeClass('d-none').html('<div class="text-center p-4 text-danger">Error loading staff data</div>');
                         $('.pagination-controls').hide();
                     }
                 });
