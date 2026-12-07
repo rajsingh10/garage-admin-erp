@@ -89,6 +89,13 @@ Route::middleware(['guest:web'])->group(function () {
     Route::post('/face-login', [FaceLoginController::class, 'login'])->name('face.login');
 });
 
+// Plan Renewal & Razorpay Routes (Login Expired Modal, Dashboard Expiration Alert & Online Renewal)
+Route::post('/plans/razorpay/create-order', [PlanController::class, 'createRazorpayOrder'])->name('plans.razorpay.createOrder');
+Route::post('/plans/razorpay/verify', [PlanController::class, 'verifyRazorpayPayment'])->name('plans.razorpay.verify');
+Route::match(['get', 'post'], '/plan-renewal/details', [\App\Http\Controllers\RenewalPaymentController::class, 'getRenewalDetails'])->name('plan.renewal.details');
+Route::post('/plan-renewal/create-order', [\App\Http\Controllers\RenewalPaymentController::class, 'createOrder'])->name('plan.renewal.createOrder');
+Route::post('/plan-renewal/verify-payment', [\App\Http\Controllers\RenewalPaymentController::class, 'verifyPayment'])->name('plan.renewal.verifyPayment');
+
 // Face photo serving route (no auth required — serves face images for recognition)
 Route::get('/face-photo/{filename}', function ($filename) {
     $path = storage_path('app/public/staff/face/' . $filename);
@@ -503,15 +510,8 @@ Route::middleware(['check.license'])->group(function () {
     Route::get('/plan-details', [PlanController::class, 'myPlanDetails'])->name('plans.details');
     Route::get('/plans/transactions', [PlanController::class, 'getTransactions'])->name('plans.transactions');
     Route::get('/plans/upgrade-options', [PlanController::class, 'getUpgradePlans'])->name('plans.upgrade.options');
-    Route::post('/plans/razorpay/create-order', [PlanController::class, 'createRazorpayOrder'])->name('plans.razorpay.createOrder');
-    Route::post('/plans/razorpay/verify', [PlanController::class, 'verifyRazorpayPayment'])->name('plans.razorpay.verify');
     Route::post('/plans/renew-direct', [PlanController::class, 'processRenewalDirect'])->name('plans.processRenewalDirect');
     Route::get('/plans/invoice/pdf/{id?}', [PlanController::class, 'downloadInvoicePdf'])->name('plans.invoice.pdf');
-
-    // Plan Renewal Routes (Dashboard Expiration Alert & Online Renewal)
-    Route::match(['get', 'post'], '/plan-renewal/details', [\App\Http\Controllers\RenewalPaymentController::class, 'getRenewalDetails'])->name('plan.renewal.details');
-    Route::post('/plan-renewal/create-order', [\App\Http\Controllers\RenewalPaymentController::class, 'createOrder'])->name('plan.renewal.createOrder');
-    Route::post('/plan-renewal/verify-payment', [\App\Http\Controllers\RenewalPaymentController::class, 'verifyPayment'])->name('plan.renewal.verifyPayment');
     });
 });
 

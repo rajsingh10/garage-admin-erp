@@ -91,14 +91,14 @@
                 <i class="fas fa-file-pdf me-1"></i> Download Invoice
             </button>
             @php
-                $showRenewButton = false;
-                if (!empty($plan->end_date)) {
-                    $renewCheckToday = \Carbon\Carbon::today('Asia/Kolkata');
-                    $renewCheckEnd = \Carbon\Carbon::parse($plan->end_date, 'Asia/Kolkata')->startOfDay();
-                    $showRenewButton = $renewCheckToday->gte($renewCheckEnd->copy()->subMonth());
-                }
+                $daysLeftForRenewBtn = 999;
+                try {
+                    if ($plan->end_date) {
+                        $daysLeftForRenewBtn = \Carbon\Carbon::now()->startOfDay()->diffInDays(\Carbon\Carbon::parse($plan->end_date)->startOfDay(), false);
+                    }
+                } catch (\Throwable $e) {}
             @endphp
-            @if($showRenewButton)
+            @if($daysLeftForRenewBtn <= 10)
             <button type="button" class="btn btn-outline-success fw-semibold btn-sm px-3 py-1.5 shadow-sm" style="border-radius: 6px; font-size: 12px;" data-bs-toggle="modal" data-bs-target="#renewPlanModal">
                 <i class="fas fa-sync-alt me-1"></i> Renew Plan
             </button>
@@ -124,41 +124,49 @@
         $anchorDay = $sched['billing_anchor_day'] ?? ($plan->billing_anchor_day ?? ($plan->start_date ? \Carbon\Carbon::parse($plan->start_date)->day : 1));
         $totalCycles = $sched['total_cycles'] ?? 1;
         $overdueCycles = $sched['overdue_cycles'] ?? 0;
-        $unitRenewalPrice = (float) ($baseRenewalPrice ?? ($sched['unit_renewal_price'] ?? 0));
+        $unitRenewalPrice = (isset($baseRenewalPrice) && (float)$baseRenewalPrice > 0)
+            ? (float)$baseRenewalPrice
+            : ($sched['unit_renewal_price'] ?? ($plan->renewal_price ?? ($plan->base_amount ?? $plan->price ?? 0)));
         if ($unitRenewalPrice <= 0) {
-            $unitRenewalPrice = $anchorService->getUnitRenewalPrice($plan);
-        }
-        if ($unitRenewalPrice <= 0) {
-            $unitRenewalPrice = (float)($plan->base_amount ?? ($plan->final_price ?? ($plan->price ?? 199)));
+            $unitRenewalPrice = (float)($plan->final_price ?? ($plan->base_amount ?? ($plan->total_amount ?? $plan->price ?? 199)));
         }
 
-        $previousEndDateRaw = $sched['previous_end_date'] ?? ($plan->end_date ? \Carbon\Carbon::parse($plan->end_date)->format('Y-m-d') : \Carbon\Carbon::today()->format('Y-m-d'));
-        $todayRaw = \Carbon\Carbon::today()->format('Y-m-d');
+        $previousEndDateRaw = $sched['previous_end_date'] ?? ($plan->end_date ? \Carbon\Carbon::parse($plan->end_date)->format('Y-m-d') : \Carbon\Carbon::today('Asia/Kolkata')->format('Y-m-d'));
+        $todayRaw = \Carbon\Carbon::today('Asia/Kolkata')->format('Y-m-d');
 
-        // Fixed Anchor Date calculation (e.g. Day 28 from initial purchase start_date)
-        $daysInThisMonth = \Carbon\Carbon::today()->daysInMonth;
+        // Fixed Anchor Date in current month (e.g. Day 1 -> 01-12-2026)
+        $daysInThisMonth = \Carbon\Carbon::today('Asia/Kolkata')->daysInMonth;
         $clampedAnchorDay = min($anchorDay, $daysInThisMonth);
-        $anchorRenewalDateRaw = \Carbon\Carbon::today()->setDay($clampedAnchorDay)->format('Y-m-d');
-        $defaultRenewalDate = $anchorRenewalDateRaw;
+        $anchorRenewalDateRaw = \Carbon\Carbon::today('Asia/Kolkata')->setDay($clampedAnchorDay)->format('Y-m-d');
+        $isPlanActiveNow = ($plan->end_date && \Carbon\Carbon::parse($plan->end_date, 'Asia/Kolkata')->startOfDay()->gte(\Carbon\Carbon::today('Asia/Kolkata')));
+        $cycleStartDateRaw = $isPlanActiveNow
+            ? \Carbon\Carbon::parse($plan->end_date, 'Asia/Kolkata')->format('Y-m-d')
+            : $anchorRenewalDateRaw;
+        $defaultRenewalDate = $todayRaw;
 
         // Modal initial values: calculated strictly according to cycle charge
         $initialCyclesToCharge = max(1, $totalCycles);
 
-        // Suggested end date starts from anchorRenewalDateRaw and advances by initialCyclesToCharge
-        // e.g. 2026-11-28 + 1 month = 2026-12-28 (12/28/2026)
-        $suggestedEndDateRaw = $anchorService->stepForwardOneCycle(
-            \Carbon\Carbon::parse($anchorRenewalDateRaw),
-            $anchorDay,
-            $plan->duration ?: 'month',
-            $initialCyclesToCharge
-        )->format('Y-m-d');
+        // Suggested end date respects active expiry or anchor schedule (never equals start_date)
+        $suggestedEndDateRaw = !$isPlanActiveNow && !empty($sched['suggested_end_date'])
+            ? $sched['suggested_end_date']
+            : $anchorService->stepForwardOneCycle(
+                \Carbon\Carbon::parse($cycleStartDateRaw),
+                $anchorDay,
+                $plan->duration ?: 'month',
+                $initialCyclesToCharge
+            )->format('Y-m-d');
 
         $isTenantGst = isset($isRenewalWithGst)
             ? (bool) $isRenewalWithGst
-            : (bool) ($plan->hasGst() || tenant('is_gst') || (tenant('gst_type') === 'withGst'));
-        $tenantGstRate = isset($renewalGstRate)
+            : (bool) ($plan->hasGst() || tenant('is_gst') || strtolower(str_replace('_', '', (string)(tenant('gst_type') ?? ''))) === 'withgst');
+        $tenantGstRate = ($isTenantGst && isset($renewalGstRate) && (float)$renewalGstRate > 0)
             ? (float) $renewalGstRate
-            : (float) ($plan->gst_rate ?? (tenant('gst_rate') ?? (tenant('gst_percentage') ?? 18)));
+            : ($isTenantGst ? (float) ($plan->gst_rate ?? (tenant('gst_rate') ?? (tenant('gst_percentage') ?? 18))) : 0.0);
+        if ($isTenantGst && $tenantGstRate <= 0) {
+            $tenantGstRate = 18.0;
+        }
+        $gstRateLabel = rtrim(rtrim(number_format($tenantGstRate, 2, '.', ''), '0'), '.');
         $planDaysRemaining = 0;
         $isFutureOrToday = false;
         if ($plan->end_date) {
@@ -178,10 +186,54 @@
             ? 'Reset Anchor'
             : 'Keep Anchor';
 
-        // Show GST-inclusive unit renewal amount when GST is enabled, otherwise base amount
-        $displayRenewalAmount = ($isTenantGst && $tenantGstRate > 0)
-            ? round($unitRenewalPrice * (1 + ($tenantGstRate / 100)), 2)
-            : $unitRenewalPrice;
+        // Unit renewal amount: include GST when GST is applied
+        $unitRenewalTax = $isTenantGst ? round(($unitRenewalPrice * $tenantGstRate) / 100, 2) : 0.0;
+        $displayRenewalAmount = $isTenantGst ? round($unitRenewalPrice + $unitRenewalTax, 2) : $unitRenewalPrice;
+
+        // Current active plan amount (base, GST, total)
+        $displayPlanHasGst = isset($planHasGst)
+            ? (bool) $planHasGst
+            : (bool) ($plan->hasGst() || ((float)($plan->tax_amount ?? $plan->gst_amount ?? 0) > 0) || $isTenantGst);
+        $displayPlanGstRate = ($displayPlanHasGst && isset($planGstRate) && (float)$planGstRate > 0)
+            ? (float) $planGstRate
+            : ($displayPlanHasGst ? (float)($plan->gst_rate ?? ($plan->gst_percentage ?? ($tenantGstRate > 0 ? $tenantGstRate : 18))) : 0.0);
+        if ($displayPlanHasGst && $displayPlanGstRate <= 0) {
+            $displayPlanGstRate = 18.0;
+        }
+        $displayPlanGstRateLabel = rtrim(rtrim(number_format($displayPlanGstRate, 2, '.', ''), '0'), '.');
+
+        $displayPlanBaseAmount = isset($planBaseAmount)
+            ? (float) $planBaseAmount
+            : (float) ($plan->base_amount ?: ($plan->price ?? ($plan->final_price ?? 0)));
+        $displayPlanTaxAmount = isset($planTaxAmount)
+            ? (float) $planTaxAmount
+            : ($displayPlanHasGst ? (float) ($plan->tax_amount ?? ($plan->gst_amount ?? 0)) : 0.0);
+        $displayPlanTotalAmount = isset($planTotalAmount)
+            ? (float) $planTotalAmount
+            : (float) ($plan->total_amount ?? ($plan->total_price ?? 0));
+
+        if ($displayPlanBaseAmount <= 0 && $displayPlanTotalAmount > 0) {
+            if ($displayPlanTaxAmount > 0 && $displayPlanTotalAmount > $displayPlanTaxAmount) {
+                $displayPlanBaseAmount = round($displayPlanTotalAmount - $displayPlanTaxAmount, 2);
+            } elseif ($displayPlanHasGst && $displayPlanGstRate > 0) {
+                $displayPlanBaseAmount = round(($displayPlanTotalAmount * 100) / (100 + $displayPlanGstRate), 2);
+                $displayPlanTaxAmount = round($displayPlanTotalAmount - $displayPlanBaseAmount, 2);
+            } else {
+                $displayPlanBaseAmount = $displayPlanTotalAmount;
+            }
+        }
+        if ($displayPlanHasGst && $displayPlanTaxAmount <= 0 && $displayPlanBaseAmount > 0) {
+            if ($displayPlanTotalAmount > $displayPlanBaseAmount) {
+                $displayPlanTaxAmount = round($displayPlanTotalAmount - $displayPlanBaseAmount, 2);
+            } elseif ($displayPlanGstRate > 0) {
+                $displayPlanTaxAmount = round(($displayPlanBaseAmount * $displayPlanGstRate) / 100, 2);
+            }
+        }
+        if ($displayPlanTotalAmount <= 0) {
+            $displayPlanTotalAmount = $displayPlanHasGst
+                ? round($displayPlanBaseAmount + $displayPlanTaxAmount, 2)
+                : $displayPlanBaseAmount;
+        }
 
         // Modal initial values: calculated strictly according to cycle charge
         $initialCyclesToCharge = max(1, $totalCycles);
@@ -202,7 +254,7 @@
                         </span>
                         @endif
                         <span class="badge rounded-pill" style="background-color: rgba(255, 255, 255, 0.18); color: #fff; border: 1px solid rgba(255, 255, 255, 0.35); padding: 3px 10px; font-weight: 600; font-size: 11px;">
-                            Renewal: ₹{{ number_format($displayRenewalAmount, 2) }}
+                            Renewal: ₹{{ number_format($displayRenewalAmount, 2) }}{{ ($isTenantGst && $unitRenewalTax > 0) ? ' (Incl. ' . $gstRateLabel . '% GST)' : '' }}
                         </span>
                     </div>
 
@@ -232,10 +284,15 @@
                     </div>
                 </div>
 
-                <!-- Right Total Amount Column (Locked to right side, never wraps) -->
-                <div class="flex-shrink-0 text-center ms-md-3" style="background-color: rgba(255,255,255,0.15); padding: 7px 18px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.15); min-width: 175px;">
-                    <div style="font-size: 10px; text-transform: uppercase; letter-spacing: 1px; opacity: 0.85; margin-bottom: 2px; font-weight: 600;">Renewal Amount</div>
-                    <h3 class="mb-0 text-white" style="font-weight: 700; font-size: 23px;">₹{{ number_format($displayRenewalAmount, 2) }}</h3>
+                <!-- Right Current Active Plan Amount Column (Locked to right side, never wraps) -->
+                <div class="flex-shrink-0 text-center ms-md-3" style="background-color: rgba(255,255,255,0.15); padding: 7px 18px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.15); min-width: 185px;">
+                    <div style="font-size: 10px; text-transform: uppercase; letter-spacing: 0.8px; opacity: 0.85; margin-bottom: 2px; font-weight: 600;">Current Plan Amount</div>
+                    <h3 class="mb-0 text-white" style="font-weight: 700; font-size: 23px;">₹{{ number_format($displayPlanTotalAmount, 2) }}</h3>
+                    @if($displayPlanHasGst && $displayPlanTaxAmount > 0)
+                        <div style="font-size: 10.5px; color: rgba(255,255,255,0.9); margin-top: 2px; line-height: 1.3;">
+                            Base ₹{{ number_format($displayPlanBaseAmount, 2) }} + {{ $displayPlanGstRateLabel }}% GST ₹{{ number_format($displayPlanTaxAmount, 2) }}
+                        </div>
+                    @endif
                     <div style="font-size: 11.5px; color: #ffd166; font-weight: 600; margin-top: 1px;">
                         @if($plan->duration == 'month')
                             1 Month
@@ -364,10 +421,24 @@
                                     @endif
                                 </td>
                                 <td style="color: #475569; font-size: 12px; padding: 10px 12px;">
-                                    @if(!empty($txData['period_start']) && !empty($txData['period_end']))
-                                        <div><i class="far fa-calendar-check text-muted me-1"></i> {{ \Carbon\Carbon::parse($txData['period_start'])->format('d-m-Y') }} to {{ \Carbon\Carbon::parse($txData['period_end'])->format('d-m-Y') }}</div>
+                                    @php
+                                        $tblStartRaw = !empty($txData['period_start']) ? $txData['period_start'] : (!empty($txData['start_date']) ? $txData['start_date'] : null);
+                                        $tblEndRaw = !empty($txData['period_end']) ? $txData['period_end'] : (!empty($txData['end_date']) ? $txData['end_date'] : null);
+                                        $parseCalendar = static function ($val) {
+                                            if (empty($val)) return null;
+                                            $s = trim((string) $val);
+                                            if (str_contains($s, 'T') && str_ends_with($s, 'Z')) {
+                                                return \Carbon\Carbon::parse($s)->timezone('Asia/Kolkata');
+                                            }
+                                            return \Carbon\Carbon::parse(substr($s, 0, 10));
+                                        };
+                                        $tblStart = $parseCalendar($tblStartRaw);
+                                        $tblEnd = $parseCalendar($tblEndRaw);
+                                    @endphp
+                                    @if($tblStart && $tblEnd)
+                                        <div><i class="far fa-calendar-check text-muted me-1"></i> {{ $tblStart->format('d-m-Y') }} to {{ $tblEnd->format('d-m-Y') }}</div>
                                     @elseif(!empty($txData['created_at']))
-                                        <div><i class="far fa-calendar-check text-muted me-1"></i> {{ \Carbon\Carbon::parse($txData['created_at'])->format('d-m-Y') }} to {{ \Carbon\Carbon::parse($txData['created_at'])->addYear()->format('d-m-Y') }}</div>
+                                        <div><i class="far fa-calendar-check text-muted me-1"></i> {{ \Carbon\Carbon::parse($txData['created_at'])->timezone('Asia/Kolkata')->format('d-m-Y') }} to {{ \Carbon\Carbon::parse($txData['created_at'])->timezone('Asia/Kolkata')->addMonth()->format('d-m-Y') }}</div>
                                     @else
                                         <div>{{ $txData['description'] ?? 'Plan Subscription' }}</div>
                                     @endif
@@ -453,9 +524,9 @@
                     <!-- Date Selection Row -->
                     <div class="row g-3 mb-3">
                         <div class="col-md-6">
-                            <label class="form-label text-muted small fw-semibold mb-1">Payment / Renewal Date</label>
+                            <label class="form-label text-muted small fw-semibold mb-1">Payment / Purchase Date</label>
                             <div class="input-group">
-                                <input type="date" class="form-control" id="renewalDateInput" value="{{ $anchorRenewalDateRaw }}" onchange="onRenewalDateChanged()">
+                                <input type="date" class="form-control" id="renewalDateInput" value="{{ $todayRaw }}" onchange="onRenewalDateChanged()">
                                 <span class="input-group-text bg-white"><i class="far fa-calendar-alt text-muted"></i></span>
                             </div>
                         </div>
@@ -492,7 +563,7 @@
                     <div class="row g-3 mb-3">
                         <div class="col-md-6">
                             <label class="form-label text-muted small fw-semibold mb-1">Unit Cycle Price</label>
-                            <input type="text" class="form-control bg-light" readonly value="₹{{ number_format($unitRenewalPrice, 2) }} / {{ ucfirst($plan->duration ?? 'Monthly') }}">
+                            <input type="text" class="form-control bg-light" readonly value="₹{{ number_format($unitRenewalPrice, 2) }} / {{ ucfirst($plan->duration ?? 'Monthly') }}{{ ($isTenantGst && $unitRenewalTax > 0) ? ' (+ ' . $gstRateLabel . '% GST = ₹' . number_format($displayRenewalAmount, 2) . ')' : '' }}">
                         </div>
                         <div class="col-md-6">
                             <label class="form-label text-muted small fw-semibold mb-1">Payment Method</label>
@@ -636,7 +707,15 @@
                                                 </span>
                                             </td>
                                             <td class="fw-bold text-dark">
-                                                ₹{{ number_format((float) ($tx['amount'] ?? 0), 2) }}
+                                                @php
+                                                    $invTotal = (float) ($tx['total_amount'] ?? ($tx['amount'] ?? 0));
+                                                    $invTax = (float) ($tx['tax_amount'] ?? 0);
+                                                    $invBase = (float) ($tx['base_amount'] ?? ($invTax > 0 ? max(0, round($invTotal - $invTax, 2)) : $invTotal));
+                                                @endphp
+                                                ₹{{ number_format($invTotal, 2) }}
+                                                @if($invTax > 0)
+                                                    <br><small class="text-muted" style="font-size: 10px; font-weight: normal;">Base: ₹{{ number_format($invBase, 2) }} + GST: ₹{{ number_format($invTax, 2) }}</small>
+                                                @endif
                                             </td>
                                             <td>
                                                 @php
@@ -725,7 +804,10 @@
                             </div>
                             <div>
                                 <div class="text-muted" style="font-size: 10px; font-weight: 500; line-height: 1.1;">Recurring Rate</div>
-                                <div class="fw-bold text-dark" style="font-size: 14px; line-height: 1.2;">₹{{ number_format($unitRenewalPrice, 0) }}</div>
+                                <div class="fw-bold text-dark" style="font-size: 14px; line-height: 1.2;">₹{{ number_format($displayRenewalAmount, 0) }}</div>
+                                @if($isTenantGst && $unitRenewalTax > 0)
+                                    <div class="text-muted" style="font-size: 10px; line-height: 1.2;">₹{{ number_format($unitRenewalPrice, 0) }} + {{ $gstRateLabel }}% GST (₹{{ number_format($unitRenewalTax, 2) }})</div>
+                                @endif
                             </div>
                         </div>
                     </div>
@@ -741,19 +823,41 @@
                                 @php
                                     $isFirst = ($index === 0);
                                     $txTotal = (float)($tx['total_amount'] ?? ($tx['amount'] ?? 0));
-                                    $txBase = (float)($tx['base_amount'] ?? ($txTotal > 0 ? $txTotal : 0));
                                     $txTax = (float)($tx['tax_amount'] ?? 0);
+                                    $txGstRate = (float)($tx['gst_rate'] ?? ($tenantGstRate > 0 ? $tenantGstRate : 18));
+                                    $txIsGst = ($txTax > 0) || (strtolower(str_replace('_', '', (string)($tx['gst_type'] ?? ''))) === 'withgst');
+                                    $rawTxBase = isset($tx['base_amount']) ? (float)$tx['base_amount'] : 0.0;
+                                    if ($rawTxBase > 0) {
+                                        $txBase = $rawTxBase;
+                                    } elseif ($txTax > 0 && $txTotal > $txTax) {
+                                        $txBase = round($txTotal - $txTax, 2);
+                                    } elseif ($txIsGst && $txGstRate > 0 && $txTotal > 0) {
+                                        $txBase = round(($txTotal * 100) / (100 + $txGstRate), 2);
+                                        $txTax = round($txTotal - $txBase, 2);
+                                    } else {
+                                        $txBase = $txTotal > 0 ? $txTotal : 0.0;
+                                    }
                                     $txDiscount = (float)($tx['discount_amount'] ?? 0);
                                     $txMethod = strtoupper((string)($tx['payment_method'] ?? 'CASH'));
                                     
-                                    // Parse coverage dates
-                                    $rawStart = !empty($tx['period_start']) ? $tx['period_start'] : (!empty($tx['start_date']) ? $tx['start_date'] : ($tx['created_at'] ?? null));
-                                    $rawEnd = !empty($tx['period_end']) ? $tx['period_end'] : (!empty($tx['end_date']) ? $tx['end_date'] : null);
+                                    // Parse coverage dates safely without UTC -5:30 day shift
+                                    $parseCalendarDateStr = static function ($val): ?string {
+                                        if (empty($val)) return null;
+                                        $s = trim((string) $val);
+                                        if (str_contains($s, 'T') && str_ends_with($s, 'Z')) {
+                                            return \Carbon\Carbon::parse($s)->timezone('Asia/Kolkata')->format('Y-m-d');
+                                        }
+                                        return \Carbon\Carbon::parse(substr($s, 0, 10))->format('Y-m-d');
+                                    };
+                                    $rawStart = $parseCalendarDateStr(!empty($tx['period_start']) ? $tx['period_start'] : (!empty($tx['start_date']) ? $tx['start_date'] : ($tx['created_at'] ?? null)));
+                                    $rawEnd = $parseCalendarDateStr(!empty($tx['period_end']) ? $tx['period_end'] : (!empty($tx['end_date']) ? $tx['end_date'] : null));
 
                                     // Calculate months / duration for easy understanding
                                     $monthsCount = 1;
                                     if (!empty($tx['cycles_charged']) && (int)$tx['cycles_charged'] > 0) {
                                         $monthsCount = (int)$tx['cycles_charged'];
+                                    } elseif ($unitRenewalPrice > 0 && $txBase > $unitRenewalPrice && abs($txBase - ($unitRenewalPrice * round($txBase / $unitRenewalPrice))) < 1.0) {
+                                        $monthsCount = max(1, (int) round($txBase / $unitRenewalPrice));
                                     } elseif ($rawStart && $rawEnd) {
                                         $dStart = \Carbon\Carbon::parse($rawStart);
                                         $dEnd = \Carbon\Carbon::parse($rawEnd);
@@ -761,11 +865,11 @@
                                         $monthsCount = max(1, (int)round($diffDays / 30));
                                     }
 
-                                    // Reconcile dates to guarantee exact coverage periods matching Super Admin (Images 2 & 3)
+                                    // Reconcile dates to guarantee full multi-month coverage periods matching Super Admin
                                     $isRenewalTx = (strtoupper((string)($tx['payment_type'] ?? '')) === 'RENEWAL') || (stripos((string)($tx['notes'] ?? ($tx['description'] ?? '')), 'renewal') !== false);
                                     if ($isRenewalTx && $rawEnd && $monthsCount > 0) {
                                         $expectedStart = \Carbon\Carbon::parse($rawEnd)->subMonths($monthsCount)->format('Y-m-d');
-                                        if (!$rawStart || $rawStart < $expectedStart) {
+                                        if (!$rawStart || $rawStart < $expectedStart || ($monthsCount > 1 && $rawStart > $expectedStart)) {
                                             $rawStart = $expectedStart;
                                         }
                                     } elseif (!$isRenewalTx && $rawStart && $rawEnd) {
@@ -778,7 +882,9 @@
                                     $pStartFormatted = $rawStart ? str_replace('Sep ', 'Sept ', \Carbon\Carbon::parse($rawStart)->format('d M Y')) : 'N/A';
                                     $pEndFormatted = $rawEnd ? str_replace('Sep ', 'Sept ', \Carbon\Carbon::parse($rawEnd)->format('d M Y')) : 'N/A';
 
-                                    $unitRate = ($monthsCount > 0 && $txBase > 0) ? round($txBase / $monthsCount, 2) : $txBase;
+                                    $unitRate = (!empty($tx['unit_amount']) && (float)$tx['unit_amount'] > 0)
+                                        ? (float)$tx['unit_amount']
+                                        : (($monthsCount > 0 && $txBase > 0) ? round($txBase / $monthsCount, 2) : $txBase);
                                     if ($unitRate <= 0) {
                                         $unitRate = $unitRenewalPrice;
                                     }
@@ -889,6 +995,28 @@
                                 @php
                                     $isFirst = ($index === 0);
                                     $itemTotal = (float)($historyItem->total_amount ?? $historyItem->price ?? 0);
+                                    $itemTax = (float)($historyItem->tax_amount ?? $historyItem->gst_amount ?? 0);
+                                    $itemIsGst = (bool)($historyItem->hasGst() || $itemTax > 0 || $isTenantGst);
+                                    $itemGstRate = (float)($historyItem->gst_rate ?? $historyItem->gst_percentage ?? ($tenantGstRate > 0 ? $tenantGstRate : 18));
+                                    if ($itemIsGst && $itemGstRate <= 0) {
+                                        $itemGstRate = 18.0;
+                                    }
+                                    $itemBase = (float)($historyItem->base_amount ?? 0);
+                                    if ($itemBase <= 0) {
+                                        if ($itemTax > 0 && $itemTotal > $itemTax) {
+                                            $itemBase = round($itemTotal - $itemTax, 2);
+                                        } elseif ($itemIsGst && $itemGstRate > 0 && $itemTotal > 0) {
+                                            $itemBase = round(($itemTotal * 100) / (100 + $itemGstRate), 2);
+                                            $itemTax = round($itemTotal - $itemBase, 2);
+                                        } else {
+                                            $itemBase = $itemTotal;
+                                        }
+                                    } elseif ($itemIsGst && $itemTax <= 0 && $itemGstRate > 0) {
+                                        $itemTax = round(($itemBase * $itemGstRate) / 100, 2);
+                                        if ($itemTotal <= $itemBase) {
+                                            $itemTotal = round($itemBase + $itemTax, 2);
+                                        }
+                                    }
                                     $pStart = $historyItem->start_date ? str_replace('Sep ', 'Sept ', \Carbon\Carbon::parse($historyItem->start_date)->format('d M Y')) : 'N/A';
                                     $pEnd = $historyItem->end_date ? str_replace('Sep ', 'Sept ', \Carbon\Carbon::parse($historyItem->end_date)->format('d M Y')) : 'N/A';
                                     
@@ -898,7 +1026,7 @@
                                         $dEnd = \Carbon\Carbon::parse($historyItem->end_date);
                                         $histMonths = max(1, (int)round($dStart->diffInDays($dEnd) / 30));
                                     }
-                                    $histRate = $histMonths > 0 ? round($itemTotal / $histMonths, 2) : $itemTotal;
+                                    $histRate = $histMonths > 0 ? round($itemBase / $histMonths, 2) : $itemBase;
                                 @endphp
                                 <div class="position-relative mb-4">
                                     <div class="position-absolute d-flex align-items-center justify-content-center text-white" 
@@ -929,7 +1057,7 @@
                                         <div class="rounded-2 p-2 px-3 mb-2 d-flex justify-content-between align-items-center" style="background-color: #fff7ed; border: 1px solid #fed7aa; font-size: 13px;">
                                             <span style="color: #ea580c; font-weight: 600;"><i class="fas fa-calculator me-2"></i> Duration & Math:</span>
                                             <span class="fw-bold font-monospace" style="color: #ea580c; font-size: 13.5px;">
-                                                ₹{{ number_format($histRate, 0) }} &times; {{ $histMonths }} {{ $histMonths > 1 ? 'Months' : 'Month' }} = ₹{{ number_format($itemTotal, 0) }}
+                                                ₹{{ number_format($histRate, 0) }} &times; {{ $histMonths }} {{ $histMonths > 1 ? 'Months' : 'Month' }} = ₹{{ number_format($itemBase, 0) }}
                                             </span>
                                         </div>
                                         <div class="pt-1">
@@ -943,11 +1071,17 @@
                                             </div>
                                             <div class="d-flex justify-content-between py-1" style="font-size: 13px;">
                                                 <span class="text-muted">Plan Base Amount:</span>
-                                                <span class="fw-semibold text-dark">₹{{ number_format($itemTotal, 0) }}</span>
+                                                <span class="fw-semibold text-dark">₹{{ number_format($itemBase, 0) }}</span>
                                             </div>
                                             <div class="d-flex justify-content-between py-1 align-items-center" style="font-size: 13px;">
                                                 <span class="text-muted">GST Status:</span>
-                                                <span class="badge bg-light text-muted border px-2 py-1" style="font-size: 11px; font-weight: 500; border-radius: 4px;">Without GST</span>
+                                                @if($itemTax > 0)
+                                                    <span class="badge bg-light text-dark border" style="font-size: 11px; font-weight: 500;">
+                                                        With GST ({{ rtrim(rtrim(number_format($itemGstRate, 2, '.', ''), '0'), '.') }}%): ₹{{ number_format($itemTax, 2) }}
+                                                    </span>
+                                                @else
+                                                    <span class="badge bg-light text-muted border px-2 py-1" style="font-size: 11px; font-weight: 500; border-radius: 4px;">Without GST</span>
+                                                @endif
                                             </div>
                                             <div class="my-2" style="border-top: 1px dashed #cbd5e1;"></div>
                                             <div class="d-flex justify-content-between py-1 align-items-center">
@@ -1002,6 +1136,7 @@
     const originalAnchorDay = {{ (int)$anchorDay }};
     const defaultSuggestedEndDate = '{{ $suggestedEndDateRaw }}';
     const anchorRenewalDateStr = '{{ $anchorRenewalDateRaw }}';
+    const cycleStartDateStr = '{{ $cycleStartDateRaw }}';
     const todayDateStr = '{{ $todayRaw }}';
     const isTenantGst = {{ $isTenantGst ? 'true' : 'false' }};
     const tenantGstRate = {{ $tenantGstRate }};
@@ -1074,18 +1209,17 @@
             finalBaseInput.disabled = true;
             newEndDateInput.value = defaultSuggestedEndDate;
             newEndDateInput.disabled = true;
-            // Date is same as first purchase time (Anchor Day 28, not today's date)
-            renewalDateInput.value = anchorRenewalDateStr;
+            renewalDateInput.value = todayDateStr;
             notesWrapper.classList.add('d-none');
         } else if (mode === 'keep_anchor_negotiate') {
             cyclesSelect.disabled = false;
             discountInput.disabled = false;
             finalBaseInput.disabled = false;
             newEndDateInput.disabled = false;
-            renewalDateInput.value = anchorRenewalDateStr;
+            renewalDateInput.value = todayDateStr;
             const cycles = parseInt(cyclesSelect.value) || 1;
             finalBaseInput.value = (unitPrice * cycles).toFixed(2);
-            newEndDateInput.value = stepForwardAnchorDate(anchorRenewalDateStr, originalAnchorDay, currentBillingDuration, cycles);
+            newEndDateInput.value = stepForwardAnchorDate(cycleStartDateStr, originalAnchorDay, currentBillingDuration, cycles);
             notesWrapper.classList.remove('d-none');
         } else if (mode === 'reset_anchor') {
             cyclesSelect.value = 1;
@@ -1107,16 +1241,14 @@
 
     function computeResetAnchorEndDate() {
         const renDateStr = document.getElementById('renewalDateInput').value || todayDateStr;
-        const d = new Date(renDateStr);
-        if (currentBillingDuration.includes('year')) {
-            d.setFullYear(d.getFullYear() + 1);
-        } else {
-            d.setMonth(d.getMonth() + 1);
-        }
-        const y = d.getFullYear();
-        const m = String(d.getMonth() + 1).padStart(2, '0');
-        const day = String(d.getDate()).padStart(2, '0');
-        document.getElementById('newEndDateInput').value = `${y}-${m}-${day}`;
+        const parts = renDateStr.split('-');
+        const anchorFromRen = parseInt(parts[2], 10) || 1;
+        document.getElementById('newEndDateInput').value = stepForwardAnchorDate(
+            renDateStr,
+            anchorFromRen,
+            currentBillingDuration,
+            1
+        );
     }
 
     function onRenewalDateChanged() {
@@ -1125,7 +1257,7 @@
         } else {
             const cycles = parseInt(document.getElementById('cyclesChargedSelect').value) || 1;
             document.getElementById('newEndDateInput').value = stepForwardAnchorDate(
-                document.getElementById('renewalDateInput').value,
+                cycleStartDateStr,
                 originalAnchorDay,
                 currentBillingDuration,
                 cycles
@@ -1143,7 +1275,7 @@
 
         if (activeRenewalMode !== 'reset_anchor') {
             document.getElementById('newEndDateInput').value = stepForwardAnchorDate(
-                document.getElementById('renewalDateInput').value,
+                cycleStartDateStr,
                 originalAnchorDay,
                 currentBillingDuration,
                 cycles
@@ -1245,6 +1377,7 @@
                     cycles_count: maxCycles,
                     cycles_charged: cyclesCharged,
                     anchor_mode: activeRenewalMode,
+                    payment_date: renewalDate,
                     renewal_date: renewalDate,
                     new_end_date: newEndDate,
                     payment_method: 'Cash',
@@ -1285,6 +1418,7 @@
                 cycles_count: maxCycles,
                 cycles_charged: cyclesCharged,
                 anchor_mode: activeRenewalMode,
+                payment_date: renewalDate,
                 renewal_date: renewalDate,
                 new_end_date: newEndDate,
                 discount_amount: discount,
@@ -1328,11 +1462,10 @@
                         razorpay_signature: response.razorpay_signature,
                         payment_type: 'renewal',
                         amount: totalPayable,
-                        base_amount: finalBase,
-                        tax_amount: taxAmount,
-                        unit_amount: unitPrice,
                         billing_cycle: currentBillingDuration,
                         anchor_mode: activeRenewalMode,
+                        unit_amount: unitPrice,
+                        payment_date: renewalDate,
                         renewal_date: renewalDate,
                         new_end_date: newEndDate,
                         cycles_count: maxCycles,
