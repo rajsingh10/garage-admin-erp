@@ -34,13 +34,13 @@
                                 <div class="image-upload">
                                     <input type="file" name="image" id="image" class="form-control" accept=".jpg,.jpeg,.png,.webp,.gif">
                                     <div class="image-uploads">
-                                        <img src="{{ env('ImagePath').'/admin/assets/img/icons/upload.svg' }}" alt="Upload Icon">
+                                        <img src="{{ image_path('admin/assets/img/icons/upload.svg') }}" alt="Upload Icon">
                                         <h4>Drag and drop a file to upload</h4>
                                     </div>
                                 </div>
                                 <span class="error_image text-danger"></span>
                                 <div id="oldImageContainer" class="category-image-preview-wrapper mt-3" @if(!$category->image) style="display:none;" @endif>
-                                    <img id="oldImage" src="{{ $category->image ? env('ImagePath').'/storage/' . $category->image : '' }}" alt="Category Image">
+                                    <img id="oldImage" src="{{ $category->image ? image_path('storage/' . ltrim(preg_replace('#^/?storage/#', '', $category->image), '/')) : '' }}" alt="Category Image" onerror="this.onerror=null;this.src='{{ image_path('admin/assets/img/product/noimage.png') }}';">
                                 </div>
                                 <div id="newImageContainer" class="category-image-preview-wrapper mt-3" style="display:none;">
                                     <img id="imagePreview" alt="Category Image Preview">
