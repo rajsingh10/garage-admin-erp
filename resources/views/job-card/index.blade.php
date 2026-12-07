@@ -745,9 +745,7 @@
                         ? `/job-card/${jobCard.id}/job-card-print`
                         : `/job-card/${jobCard.id}/download-pdf-view`;
                     const printTitle = activeDocTab === 'jobcard' ? 'Print Job Card' : 'Print Invoice';
-                    const viewUrl = activeDocTab === 'jobcard'
-                        ? `/job-card/${jobCard.id}/job-card-print`
-                        : `/job-card/${jobCard.id}/view-pdf`;
+                    const viewUrl = `/job-card/${jobCard.id}/view-pdf`;
 
                     let menuItems = '';
                     const remainingAmountNum = parseFloat(jobCard.remaining_amount ?? jobCard.grand_total) || 0;
@@ -771,7 +769,7 @@
                     if (canView) {
                         menuItems += `
                             <li>
-                                <a class="dropdown-item" href="${viewUrl}" ${activeDocTab === 'jobcard' ? 'target="_blank"' : ''}>
+                                <a class="dropdown-item" href="${viewUrl}">
                                     <i class="fas fa-eye"></i> View
                                 </a>
                             </li>
