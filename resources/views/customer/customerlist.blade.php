@@ -107,7 +107,7 @@
         background: #fff;
         border: 1px solid #eef0f4;
         border-radius: 10px;
-        padding: 12px;
+        padding: 9px 10px;
         box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
     }
 
@@ -115,52 +115,46 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 10px;
+        gap: 8px;
     }
 
     .mc-profile {
         display: flex;
         align-items: center;
-        gap: 10px;
+        gap: 8px;
         min-width: 0;
         flex: 1 1 auto;
         text-decoration: none;
     }
 
     .mc-avatar {
-        width: 42px;
-        height: 42px;
-        min-width: 42px;
+        width: 36px;
+        height: 36px;
+        min-width: 36px;
         border-radius: 50%;
         object-fit: cover;
         border: 1px solid #e2e8f0;
     }
 
     .mc-name {
-        font-size: 13.5px;
+        font-size: 13px;
         font-weight: 700;
         color: #1b2850;
         text-transform: uppercase;
         word-break: break-word;
-        line-height: 1.25;
-    }
-
-    .mc-sub {
-        font-size: 11px;
-        color: #64748b;
-        margin-top: 2px;
+        line-height: 1.2;
     }
 
     .mc-actions {
         display: flex;
         align-items: center;
-        gap: 6px;
+        gap: 4px;
         flex-shrink: 0;
     }
 
     .mc-call-btn {
-        width: 30px;
-        height: 30px;
+        width: 26px;
+        height: 26px;
         border-radius: 50%;
         background: #e8f8ef;
         color: #28c76f;
@@ -168,7 +162,7 @@
         align-items: center;
         justify-content: center;
         text-decoration: none;
-        font-size: 12px;
+        font-size: 11px;
     }
 
     .mc-call-btn.disabled {
@@ -180,11 +174,11 @@
     .mc-dots-btn {
         background: transparent;
         border: none;
-        width: 24px;
-        height: 30px;
+        width: 22px;
+        height: 26px;
         color: #64748b;
         font-weight: 700;
-        font-size: 15px;
+        font-size: 14px;
         padding: 0;
         display: inline-flex;
         align-items: center;
@@ -194,10 +188,11 @@
     .mc-grid {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 8px;
-        margin-top: 10px;
-        padding-top: 10px;
+        gap: 6px 8px;
+        margin-top: 7px;
+        padding-top: 7px;
         border-top: 1px dashed #e5e7eb;
+        align-items: start;
     }
 
     .mc-item {
@@ -206,20 +201,22 @@
 
     .mc-label {
         display: block;
-        font-size: 10px;
+        font-size: 9.5px;
         font-weight: 600;
         color: #64748b;
-        margin-bottom: 2px;
+        line-height: 1.15;
+        margin-bottom: 1px;
     }
 
     .mc-val {
         display: block;
-        font-size: 11.5px;
+        font-size: 11px;
         font-weight: 700;
         color: #1b2850;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+        line-height: 1.25;
     }
 
     :root[data-theme="dark"] .mc-card {
@@ -657,33 +654,44 @@
                                         <a href="/customer-view/${customer.id}" class="mc-profile">
                                             <img src="${profileImage}" alt="Customer" class="mc-avatar" onerror="this.onerror=null;this.src='${defaultAvatar}';">
                                             <div style="min-width:0;">
+                                                <span class="mc-label">Customer Name</span>
                                                 <div class="mc-name">${capitalizeWords(customer.name)}</div>
-                                                ${customer._city && customer._city !== 'N/A' ? `<div class="mc-sub">${customer._city}</div>` : ''}
                                             </div>
                                         </a>
-                                        <div class="mc-actions">
-                                            <a href="${hasPhone ? 'tel:' + customer.phone : 'javascript:void(0);'}" class="mc-call-btn ${hasPhone ? '' : 'disabled'}" title="Call">
-                                                <i class="fas fa-phone-alt"></i>
-                                            </a>
-                                            ${mobileDropdownItems ? `
-                                            <div class="dropdown">
-                                                <button class="mc-dots-btn" type="button" data-bs-toggle="dropdown" aria-expanded="false">⋮</button>
-                                                <ul class="dropdown-menu dropdown-menu-end shadow">${mobileDropdownItems}</ul>
-                                            </div>` : ''}
-                                        </div>
                                     </div>
                                     <div class="mc-grid">
                                         <div class="mc-item">
                                             <span class="mc-label">Phone</span>
-                                            <span class="mc-val">${customer.phone || '-'}</span>
-                                        </div>
-                                        <div class="mc-item">
-                                            <span class="mc-label">GST</span>
-                                            <span class="mc-val">${customer.gst_num || '-'}</span>
+                                            <span class="mc-val">${customer.phone || 'N/A'}</span>
                                         </div>
                                         <div class="mc-item">
                                             <span class="mc-label">Email</span>
-                                            <span class="mc-val">${customer.email || '-'}</span>
+                                            <span class="mc-val">${customer.email || 'N/A'}</span>
+                                        </div>
+                                        <div class="mc-item">
+                                            <span class="mc-label">Country</span>
+                                            <span class="mc-val">${customer._country}</span>
+                                        </div>
+                                        <div class="mc-item">
+                                            <span class="mc-label">City</span>
+                                            <span class="mc-val">${customer._city}</span>
+                                        </div>
+                                        <div class="mc-item">
+                                            <span class="mc-label">GST Number</span>
+                                            <span class="mc-val">${customer.gst_num || 'N/A'}</span>
+                                        </div>
+                                        <div class="mc-item">
+                                            <span class="mc-label">Action</span>
+                                            <div class="mc-actions">
+                                                <a href="${hasPhone ? 'tel:' + customer.phone : 'javascript:void(0);'}" class="mc-call-btn ${hasPhone ? '' : 'disabled'}" title="Call">
+                                                    <i class="fas fa-phone-alt"></i>
+                                                </a>
+                                                ${mobileDropdownItems ? `
+                                                <div class="dropdown">
+                                                    <button class="mc-dots-btn" type="button" data-bs-toggle="dropdown" aria-expanded="false">⋮</button>
+                                                    <ul class="dropdown-menu dropdown-menu-end shadow">${mobileDropdownItems}</ul>
+                                                </div>` : ''}
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
