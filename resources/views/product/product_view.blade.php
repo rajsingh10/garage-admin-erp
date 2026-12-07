@@ -30,12 +30,15 @@
     }
 
     @media (max-width: 767.98px) {
-        .col-md-7 {
-            margin-left: 10px;
+        .col-md-7,
+        .col-md-5 {
+            margin-left: 0 !important;
         }
 
-        .col-md-5 {
-            margin-left: 8px;
+        .product-main-img {
+            height: 180px !important;
+            max-height: 180px !important;
+            object-fit: contain;
         }
 
         .bg-white.p-3.rounded.border {
@@ -158,11 +161,50 @@
                 // Extract product object
                 let product = data.product || {};
 
+                const defaultNoImage = '{{ image_path("admin/assets/img/product/noimage.png") }}';
+                const baseAssetUrl = '{{ image_path() }}';
+                const baseStorageUrl = '{{ image_path("storage/") }}';
+
+                function resolveProductImageUrl(rawImg) {
+                    const img = String(rawImg || '').trim();
+                    if (!img) {
+                        return defaultNoImage;
+                    }
+                    if (img.startsWith('http://') || img.startsWith('https://')) {
+                        return img;
+                    }
+                    if (
+                        img.startsWith('/admin/assets/') ||
+                        img.startsWith('admin/assets/') ||
+                        img.startsWith('/assets/') ||
+                        img.startsWith('assets/')
+                    ) {
+                        return baseAssetUrl + img.replace(/^\/+/, '');
+                    }
+                    const cleanImg = img.replace(/^\/+/, '').replace(/^storage\/+/, '');
+                    return `${baseStorageUrl}${cleanImg}`;
+                }
+
                 // Parse images from product
-                let images = JSON.parse(product.images || "[]");
+                let images = [];
+                if (product.images) {
+                    if (typeof product.images === "string") {
+                        try {
+                            images = JSON.parse(product.images);
+                        } catch (e) {
+                            images = [product.images];
+                        }
+                    } else if (Array.isArray(product.images)) {
+                        images = product.images;
+                    }
+                }
+
+                images = Array.isArray(images)
+                    ? images.map(img => String(img || '').trim()).filter(Boolean)
+                    : [];
 
                 if (images.length === 0) {
-                    images = ["/admin/assets/img/product/noimage.png"];
+                    images = [defaultNoImage];
                 }
 
                 let imageHTML = `
@@ -171,16 +213,11 @@
     `;
 
                 images.forEach((img, i) => {
-                    const imagePath = "{{ env('ImagePath') }}";
-
-                    let imgSrc = img.startsWith('/admin/assets/') || img.startsWith(
-                            'admin/assets') ?
-                        `${imagePath}${img}` :
-                        `${imagePath}/storage/${img}`;
+                    const imgSrc = resolveProductImageUrl(img);
                     imageHTML += `
             <div class="carousel-item ${i === 0 ? 'active' : ''}">
                 <img src="${imgSrc}" class="d-block w-100 product-main-img rounded mb-3"
-                    onerror="this.onerror=null;this.src='/admin/assets/img/product/noimage.png';"
+                    onerror="this.onerror=null;this.src='${defaultNoImage}';"
                 >
             </div>
         `;
@@ -188,12 +225,14 @@
 
                 imageHTML += `
             </div>
+            ${images.length > 1 ? `
             <button class="carousel-control-prev" type="button" data-bs-target="#productCarousel" data-bs-slide="prev">
                 <span class="carousel-control-prev-icon"></span>
             </button>
             <button class="carousel-control-next" type="button" data-bs-target="#productCarousel" data-bs-slide="next">
                 <span class="carousel-control-next-icon"></span>
             </button>
+            ` : ''}
         </div>
     `;
 
