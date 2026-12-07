@@ -29,23 +29,288 @@
         border-color: #0d6efd;
     }
 
+    .pv-spec-item .pv-field {
+        margin-bottom: 0.25rem;
+    }
+
+    .pv-spec-item .pv-field-label i {
+        margin-right: 0.5rem;
+    }
+
     @media (max-width: 767.98px) {
-        .col-md-7,
-        .col-md-5 {
+        .pv-content {
+            padding: 8px 8px 92px !important;
+        }
+
+        .pv-content .page-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 10px !important;
+            padding: 2px 2px 0;
+        }
+
+        .pv-content .page-header .page-title h4 {
+            font-size: 16px;
+            font-weight: 700;
+            color: #1b2850;
+            margin: 0;
+        }
+
+        .pv-content .page-header .page-btn {
+            gap: 6px !important;
+        }
+
+        .pv-content .page-header .page-btn .btn {
+            padding: 6px 12px !important;
+            font-size: 12.5px !important;
+            font-weight: 600;
+            border-radius: 8px !important;
+            display: inline-flex;
+            align-items: center;
+            height: 34px;
+        }
+
+        .pv-outer-card {
+            background: transparent !important;
+            box-shadow: none !important;
+            border: 0 !important;
+        }
+
+        .pv-outer-card > .card-body {
+            padding: 0 !important;
+        }
+
+        .pv-layout {
+            margin-top: 0 !important;
+            --bs-gutter-x: 0;
+        }
+
+        .pv-image-col,
+        .pv-details-col {
+            padding-left: 0 !important;
+            padding-right: 0 !important;
             margin-left: 0 !important;
+            margin-right: 0 !important;
+            width: 100% !important;
+        }
+
+        .pv-hero-mobile-wrap {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            background: #ffffff;
+            border: 1px solid #eef2f6;
+            border-radius: 14px;
+            padding: 12px;
+            box-shadow: 0 2px 8px rgba(16, 24, 40, 0.06);
+            margin-bottom: 10px;
+        }
+
+        .product-image-card {
+            flex: 0 0 88px;
+            width: 88px !important;
+            height: 88px !important;
+            max-width: 88px !important;
+            padding: 6px !important;
+            margin: 0 !important;
+            border-radius: 12px !important;
+            background: #f8fafc !important;
+            border: 1px solid #e2e8f0 !important;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+
+        .product-image-card #productCarousel,
+        .product-image-card .carousel-inner,
+        .product-image-card .carousel-item {
+            width: 100%;
+            height: 100%;
         }
 
         .product-main-img {
-            height: 180px !important;
-            max-height: 180px !important;
+            width: 74px !important;
+            height: 74px !important;
             object-fit: contain;
+            margin: 0 auto !important;
+            border-radius: 8px !important;
         }
 
-        .bg-white.p-3.rounded.border {
-            margin-bottom: 12px;
+        .product-image-card .carousel-control-prev,
+        .product-image-card .carousel-control-next {
+            width: 22px;
         }
+
+        .product-image-card .carousel-control-prev-icon,
+        .product-image-card .carousel-control-next-icon {
+            width: 14px;
+            height: 14px;
+            background-color: rgba(27, 40, 80, 0.55);
+            border-radius: 50%;
+            background-size: 65%;
+        }
+
+        .pv-mobile-header-info {
+            flex: 1 1 auto;
+            min-width: 0;
+        }
+
+        .pv-mobile-title {
+            font-size: 16px;
+            font-weight: 700;
+            color: #1b2850;
+            margin: 0 0 3px;
+            line-height: 1.25;
+            word-break: break-word;
+        }
+
+        .pv-mobile-cat {
+            font-size: 12px;
+            color: #64748b;
+            margin: 0 0 6px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .pv-badge {
+            font-size: 11px !important;
+            font-weight: 600;
+            padding: 4px 8px !important;
+            border-radius: 6px !important;
+        }
+
+        .pv-section-card {
+            background: #ffffff;
+            border: 1px solid #eef2f6;
+            border-radius: 14px;
+            padding: 12px;
+            box-shadow: 0 2px 8px rgba(16, 24, 40, 0.06);
+            margin-bottom: 10px;
+        }
+
+        .pv-section-title {
+            font-size: 13.5px;
+            font-weight: 700;
+            color: #1b2850;
+            margin: 0 0 10px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .pv-section-title i {
+            color: #ff9f43;
+        }
+
+        .pv-spec-grid {
+            display: grid !important;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 8px;
+            margin: 0 !important;
+            --bs-gutter-x: 0;
+            --bs-gutter-y: 0;
+        }
+
+        .pv-spec-grid > .pv-spec-item {
+            width: 100% !important;
+            max-width: 100% !important;
+            padding: 0 !important;
+            margin: 0 !important;
+        }
+
+        .pv-spec-item .pv-field {
+            background: #f8fafc;
+            border: 1px solid #eef2f6;
+            border-radius: 10px;
+            padding: 8px 10px;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            gap: 3px;
+            margin: 0 !important;
+        }
+
+        .pv-spec-item .pv-field-label {
+            font-size: 11px;
+            color: #64748b;
+            line-height: 1.2;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .pv-spec-item .pv-field-label i {
+            margin-right: 0 !important;
+            font-size: 11px;
+            color: #ff9f43;
+        }
+
+        .pv-spec-item .pv-field-label strong {
+            font-weight: 500;
+        }
+
+        .pv-spec-item .pv-field-value {
+            font-size: 13px;
+            font-weight: 700;
+            color: #1b2850;
+            line-height: 1.3;
+            word-break: break-word;
+        }
+
+        .pv-barcode-col {
+            grid-column: 1 / -1;
+            width: 100% !important;
+            max-width: 100% !important;
+            padding: 0 !important;
+            margin-top: 2px !important;
+        }
+
+        .pv-barcode-box {
+            background: #f8fafc;
+            border: 1px solid #eef2f6;
+            border-radius: 10px;
+            padding: 10px;
+            text-align: center;
+        }
+
+        .pv-barcode-box .pv-barcode-label {
+            font-size: 12px;
+            color: #475569;
+            margin-bottom: 6px;
+        }
+
         .fontSize {
             font-size: 13px;
+        }
+
+        :root[data-theme="dark"] .pv-content .page-header .page-title h4,
+        :root[data-theme="dark"] .pv-mobile-title,
+        :root[data-theme="dark"] .pv-section-title,
+        :root[data-theme="dark"] .pv-spec-item .pv-field-value {
+            color: #f1f5f9 !important;
+        }
+
+        :root[data-theme="dark"] .pv-hero-mobile-wrap,
+        :root[data-theme="dark"] .pv-section-card {
+            background: #1e293b !important;
+            border-color: #334155 !important;
+        }
+
+        :root[data-theme="dark"] .product-image-card,
+        :root[data-theme="dark"] .pv-spec-item .pv-field,
+        :root[data-theme="dark"] .pv-barcode-box {
+            background: #0f172a !important;
+            border-color: #334155 !important;
+        }
+
+        :root[data-theme="dark"] .pv-mobile-cat,
+        :root[data-theme="dark"] .pv-spec-item .pv-field-label {
+            color: #94a3b8 !important;
         }
     }
 
@@ -102,7 +367,7 @@
     }
 </style>
 
-<div class="content">
+<div class="content pv-content">
     <div class="page-header">
         <div class="page-title">
             <h4>Product Details</h4>
@@ -117,7 +382,7 @@
     </div>
 
 
-    <div class="card shadow-sm border-0">
+    <div class="card shadow-sm border-0 pv-outer-card">
         <div class="card-body ">
             <div class="row align-items-start" id="product-details">
 
@@ -266,73 +531,123 @@
                 }
 
                 let html = `
-            <div class="row align-items-start mt-3 fontSize">
-                <div class="col-md-5">
-                    <div class="bg-white p-3 rounded border">
-                        ${imageHTML}
-                    </div>
-                </div>
-                <div class="col-md-6 mx-3">
-                    <h2 class="fw-bold mb-4"><i class="bi bi-box-seam me-2"></i>${capitalizeWords(product.name)}</h2>
-                <p class="text-muted mb-2"><i class="bi bi-tags me-1"></i>Category: <strong>${capitalizeWords(product.category?.name)}</strong></p>
-                <div class="d-flex align-items-center mb-3">
-                    <span class="h4 text-success fw-semibold me-3">${formattedPrice}</span>
-                    <span class="badge bg-success"><i class="bi bi-check-circle me-1"></i>${formatAvailability(product.availablility ?? 'N/A')}</span>
-                    <span class="badge bg-primary ms-2"><i class="bi bi-lightning-fill me-1"></i>${capitalizeWords(product.status)}</span>
-                    
-                </div>
-                <div class="row g-3 mt-2">
-                    <div class="col-6">
-                        <p class="mb-1"><i class="bi bi-boxes me-2"></i><strong>Quantity:</strong> ${product.quantity ?? 'N/A'} Units</p>
-                        <hr class="my-1">
-                    </div>
-                    <div class="col-6">
-                        <p class="mb-1"><i class="bi bi-upc-scan me-2"></i><strong>SKU:</strong> ${product.SKU ?? 'N/A'}</p>
-                        <hr class="my-1">
-                    </div>
-                    <div class="col-6">
-                        <p class="mb-1"><i class="bi bi-hash me-2"></i><strong>HSN Code:</strong> ${product.hsn_code ?? 'N/A'}</p>
-                        <hr class="my-1">
-                    </div>
-                    <div class="col-6">
-                        <p class="mb-1"><i class="bi bi-building me-2"></i><strong>Brand:</strong> ${capitalizeWords(product.brand?.name)}</p>
-                        <hr class="my-1">
-                    </div>
-                    <div class="col-6">
-                        <p class="mb-1"><i class="bi bi-percent me-2"></i><strong>GST Option:</strong> ${formatAvailability(product.gst_option ?? 'N/A')}</p>
-                        <hr class="my-1">
-                    </div>
-                    <div class="col-6">
-                        <p class="mb-1"><i class="bi bi-receipt me-2"></i><strong>Product GST:</strong> ${gstDetailsHTML}</p>
-                        <hr class="my-1">
-                    </div>
-                    <div class="col-6">
-                        <p class="mb-1"><i class="bi bi-arrow-repeat me-2"></i><strong>Stock Status:</strong> ${formatAvailability(product.availablility ?? 'N/A')}</p>
-                        <hr class="my-1">
-                    </div>
-                    <div class="col-6">
-                        <p class="mb-1"><i class="bi bi-check-circle me-2"></i><strong>Status:</strong> ${capitalizeWords(product.status ?? 'N/A')}</p>
-                        <hr class="my-1">
-                    </div>
-                     <div class="col-6">
-                        <p class="mb-1"><i class="bi bi-grid-fill me-2"></i><strong>Unit:</strong> ${capitalizeWords(product.unit?.unit_name ?? 'N/A')}</p>
-                        <hr class="my-1">
-                    </div>
-                </div>
-                        <div class="mb-2 mt-3">
-                        <div class="d-flex flex-column flex-sm-row align-items-start">
-                            <strong class="me-2"><i class="bi bi-upc me-1 mt-1"></i>Barcode:</strong>
-                            <div class="product-barcode ms-sm-3 mt-2 mt-sm-0">
-    <div class="barcode-wrapper">
-        ${data.barcode_html}
-    </div>
-    <div class="text-muted small text-center mt-2">${product.barcode ?? 'N/A'}</div>
-</div>
-
+            <div class="row align-items-start mt-md-3 fontSize pv-layout">
+                <div class="col-md-5 pv-image-col">
+                    <div class="pv-hero-mobile-wrap">
+                        <div class="bg-white p-3 rounded border product-image-card">
+                            ${imageHTML}
+                        </div>
+                        <div class="pv-mobile-header-info d-md-none">
+                            <h2 class="pv-mobile-title">${capitalizeWords(product.name)}</h2>
+                            <p class="pv-mobile-cat"><i class="bi bi-tags me-1"></i>${capitalizeWords(product.category?.name)}</p>
+                            <div class="d-flex flex-wrap gap-1 align-items-center">
+                                <span class="badge bg-success pv-badge"><i class="bi bi-check-circle me-1"></i>${formatAvailability(product.availablility ?? 'N/A')}</span>
+                                <span class="badge bg-primary pv-badge"><i class="bi bi-lightning-fill me-1"></i>${capitalizeWords(product.status)}</span>
+                            </div>
                         </div>
                     </div>
-
+                </div>
+                <div class="col-md-6 mx-md-3 pv-details-col">
+                    <div class="d-none d-md-block">
+                        <h2 class="fw-bold mb-4"><i class="bi bi-box-seam me-2"></i>${capitalizeWords(product.name)}</h2>
+                        <p class="text-muted mb-2"><i class="bi bi-tags me-1"></i>Category: <strong>${capitalizeWords(product.category?.name)}</strong></p>
+                        <div class="d-flex align-items-center mb-3">
+                            <span class="h4 text-success fw-semibold me-3">${formattedPrice}</span>
+                            <span class="badge bg-success"><i class="bi bi-check-circle me-1"></i>${formatAvailability(product.availablility ?? 'N/A')}</span>
+                            <span class="badge bg-primary ms-2"><i class="bi bi-lightning-fill me-1"></i>${capitalizeWords(product.status)}</span>
+                        </div>
                     </div>
+                <div class="pv-section-card">
+                    <h6 class="fw-bold d-md-none pv-section-title"><i class="bi bi-sliders"></i>Specifications</h6>
+                    <div class="row g-3 mt-md-2 pv-spec-grid">
+                        <div class="col-6 pv-spec-item">
+                            <div class="pv-field">
+                                <span class="pv-field-label"><i class="bi bi-upc-scan"></i><strong>SKU:</strong></span>
+                                <span class="pv-field-value">${product.SKU ?? 'N/A'}</span>
+                            </div>
+                            <hr class="my-1 d-none d-md-block">
+                        </div>
+                        <div class="col-6 pv-spec-item">
+                            <div class="pv-field">
+                                <span class="pv-field-label"><i class="bi bi-hash"></i><strong>HSN Code:</strong></span>
+                                <span class="pv-field-value">${product.hsn_code ?? 'N/A'}</span>
+                            </div>
+                            <hr class="my-1 d-none d-md-block">
+                        </div>
+                        <div class="col-6 pv-spec-item">
+                            <div class="pv-field">
+                                <span class="pv-field-label"><i class="bi bi-building"></i><strong>Brand:</strong></span>
+                                <span class="pv-field-value">${capitalizeWords(product.brand?.name)}</span>
+                            </div>
+                            <hr class="my-1 d-none d-md-block">
+                        </div>
+                        <div class="col-6 pv-spec-item">
+                            <div class="pv-field">
+                                <span class="pv-field-label"><i class="bi bi-percent"></i><strong>GST Option:</strong></span>
+                                <span class="pv-field-value">${formatAvailability(product.gst_option ?? 'N/A')}</span>
+                            </div>
+                            <hr class="my-1 d-none d-md-block">
+                        </div>
+                        <div class="col-6 pv-spec-item">
+                            <div class="pv-field">
+                                <span class="pv-field-label"><i class="bi bi-receipt"></i><strong>Product GST:</strong></span>
+                                <span class="pv-field-value">${gstDetailsHTML}</span>
+                            </div>
+                            <hr class="my-1 d-none d-md-block">
+                        </div>
+                        <div class="col-6 pv-spec-item">
+                            <div class="pv-field">
+                                <span class="pv-field-label"><i class="bi bi-arrow-repeat"></i><strong>Stock Status:</strong></span>
+                                <span class="pv-field-value">${formatAvailability(product.availablility ?? 'N/A')}</span>
+                            </div>
+                            <hr class="my-1 d-none d-md-block">
+                        </div>
+                        <div class="col-6 pv-spec-item">
+                            <div class="pv-field">
+                                <span class="pv-field-label"><i class="bi bi-check-circle"></i><strong>Status:</strong></span>
+                                <span class="pv-field-value">${capitalizeWords(product.status ?? 'N/A')}</span>
+                            </div>
+                            <hr class="my-1 d-none d-md-block">
+                        </div>
+                        <div class="col-6 pv-spec-item">
+                            <div class="pv-field">
+                                <span class="pv-field-label"><i class="bi bi-grid-fill"></i><strong>Unit:</strong></span>
+                                <span class="pv-field-value">${capitalizeWords(product.unit?.unit_name ?? 'N/A')}</span>
+                            </div>
+                            <hr class="my-1 d-none d-md-block">
+                        </div>
+                    </div>
+                </div>
+                <div class="pv-section-card mt-md-3">
+                    <h6 class="fw-bold pv-section-title mb-md-2"><i class="bi bi-info-circle me-md-2"></i>Product Info</h6>
+                    <div class="row g-3 pv-spec-grid">
+                        <div class="col-6 pv-spec-item">
+                            <div class="pv-field">
+                                <span class="pv-field-label"><i class="bi bi-tag-fill"></i><strong>Sale Price:</strong></span>
+                                <span class="pv-field-value">${formattedPrice}</span>
+                            </div>
+                            <hr class="my-1 d-none d-md-block">
+                        </div>
+                        <div class="col-6 pv-spec-item">
+                            <div class="pv-field">
+                                <span class="pv-field-label"><i class="bi bi-boxes"></i><strong>Quantity:</strong></span>
+                                <span class="pv-field-value">${product.quantity ?? 'N/A'} Units</span>
+                            </div>
+                            <hr class="my-1 d-none d-md-block">
+                        </div>
+                        ${data.barcode_html ? `
+                        <div class="col-12 mt-md-3 pv-barcode-col">
+                            <div class="pv-barcode-box">
+                                <p class="mb-1 pv-barcode-label"><i class="bi bi-upc me-1"></i><strong>Barcode:</strong> ${product.barcode ?? 'N/A'}</p>
+                                <div class="product-barcode" style="overflow-x: auto;">
+                                    <div class="barcode-wrapper">
+                                        ${data.barcode_html}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>` : ''}
+                    </div>
+                </div>
                 </div>
             </div>
         `;
