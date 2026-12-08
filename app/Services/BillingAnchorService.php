@@ -163,6 +163,13 @@ class BillingAnchorService
             : (!empty($plan->start_date) ? Carbon::parse($plan->start_date)->startOfDay() : $today->copy());
 
         $cursor = $previousEndDate->copy();
+        // If end_date is stored inclusively as the day before the anchor day (e.g. 2026-11-30 for anchorDay=1),
+        // advance cursor to the anchor day (2026-12-01) so stepping 1 cycle lands on 2027-01-01 instead of 2026-12-01.
+        if (!str_contains(strtolower($cycle), 'day') && !str_contains(strtolower($cycle), 'week')) {
+            if ($cursor->copy()->addDay()->day === $anchorDay) {
+                $cursor->addDay();
+            }
+        }
         $totalCycles = 0;
         $overdueCycles = 0;
         $maxCycles = 120; // 10 years safety clamp
