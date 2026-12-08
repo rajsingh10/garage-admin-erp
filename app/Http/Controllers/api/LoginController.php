@@ -83,14 +83,7 @@ class LoginController extends Controller
 
                 $totalCycles = (int) ($renewalSchedule['total_cycles'] ?? 1);
                 $unitPrice = (float) ($renewalSchedule['unit_renewal_price'] ?? ($plan?->renewal_price ?: ($planDetails['renewal_amount'] ?: ($plan?->total_amount ?: 200.00))));
-                $baseRenewalAmount = (float) ($renewalSchedule['expected_base_amount'] ?? ($unitPrice * max(1, $totalCycles)));
-                $isWithGst = !empty($planDetails['current_subscription']['is_gst'])
-                    || strtolower(str_replace('_', '', (string) ($planDetails['current_subscription']['gst_type'] ?? ($plan?->gst_type ?? '')))) === 'withgst'
-                    || !empty($plan?->is_gst);
-                $gstRate = (float) ($planDetails['current_subscription']['gst_rate'] ?? ($plan?->gst_rate ?? ($plan?->gst_percentage ?? 0)));
-                $totalRenewalAmount = ($isWithGst && $gstRate > 0)
-                    ? round($baseRenewalAmount + ($baseRenewalAmount * ($gstRate / 100)), 2)
-                    : $baseRenewalAmount;
+                $totalRenewalAmount = (float) ($renewalSchedule['expected_base_amount'] ?? ($unitPrice * max(1, $totalCycles)));
                 if (is_array($renewalSchedule)) {
                     $renewalSchedule['unit_renewal_price'] = $unitPrice;
                     $renewalSchedule['total_renewal_amount'] = $totalRenewalAmount;
@@ -299,16 +292,7 @@ class LoginController extends Controller
                     $renewalSchedule = app(\App\Services\BillingAnchorService::class)->calculateRenewalSchedule($tempPlan);
                     $totalCycles = (int) ($renewalSchedule['total_cycles'] ?? 1);
                     $unitPrice = (float) ($renewalSchedule['unit_renewal_price'] ?? 0);
-                    $baseRenewalAmount = (float) ($renewalSchedule['expected_base_amount'] ?? ($unitPrice * max(1, $totalCycles)));
-                    $isWithGst = !empty($ctx['is_gst'])
-                        || !empty($ctx['current_subscription']['is_gst'])
-                        || strtolower(str_replace('_', '', (string) ($ctx['gst_type'] ?? ($resolvedTenant['gst_type'] ?? ($localPlan?->gst_type ?? ''))))) === 'withgst'
-                        || !empty($resolvedTenant['is_gst'])
-                        || !empty($localPlan?->is_gst);
-                    $gstRate = (float) ($ctx['gst_rate'] ?? ($ctx['current_subscription']['gst_rate'] ?? ($resolvedTenant['gst_rate'] ?? ($localPlan?->gst_rate ?? ($localPlan?->gst_percentage ?? 0)))));
-                    $renewalSchedule['total_renewal_amount'] = ($isWithGst && $gstRate > 0)
-                        ? round($baseRenewalAmount + ($baseRenewalAmount * ($gstRate / 100)), 2)
-                        : $baseRenewalAmount;
+                    $renewalSchedule['total_renewal_amount'] = (float) ($renewalSchedule['expected_base_amount'] ?? ($unitPrice * max(1, $totalCycles)));
                 } catch (\Throwable) {}
             }
 
