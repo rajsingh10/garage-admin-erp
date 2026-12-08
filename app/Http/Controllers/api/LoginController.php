@@ -125,6 +125,53 @@ class LoginController extends Controller
             Auth::login($user);
             $request->session()->put('showTodayAlertsModal', $user->role === 'admin');
 
+            // Ensure local plans table has the purchased plan if it is empty
+            try {
+                if (\App\Models\Plan::count() === 0 && class_exists(\App\Services\AdminProductService::class)) {
+                    $pd = app(\App\Services\AdminProductService::class)->getPlanDetails($user->email, $request->getHost());
+                    $sub = $pd['current_subscription'] ?? [];
+                    if (!empty($pd['plan_name']) || !empty($sub['plan_name'])) {
+                        $startDate = !empty($sub['start_date']) ? Carbon::parse($sub['start_date'])->toDateString() : Carbon::today()->toDateString();
+                        $endDate = !empty($pd['expiry_date']) && $pd['expiry_date'] !== 'N/A'
+                            ? Carbon::parse($pd['expiry_date'])->toDateString()
+                            : (!empty($sub['end_date']) ? Carbon::parse($sub['end_date'])->toDateString() : Carbon::today()->addMonth()->toDateString());
+                        $basePrice = (float) ($sub['base_amount'] ?? ($pd['amount'] ?? 0));
+                        $renewalPrice = (float) ($pd['renewal_amount'] ?? $basePrice);
+                        $totalPrice = (float) ($sub['total_amount'] ?? ($pd['amount'] ?? $basePrice));
+                        $isGst = !empty($sub['is_gst']) ? 1 : 0;
+                        $gstRate = (float) ($sub['gst_rate'] ?? ($isGst ? 18 : 0));
+                        $newPlanData = [
+                            'name'               => $pd['plan_name'] ?? ($sub['plan_name'] ?? 'Standard Plan'),
+                            'price'              => $basePrice,
+                            'final_price'        => $basePrice,
+                            'base_amount'        => $basePrice,
+                            'total_amount'       => $totalPrice,
+                            'total_price'        => $totalPrice,
+                            'renewal_price'      => $renewalPrice,
+                            'discount_percent'   => 0,
+                            'billing_anchor_day' => (int) ($sub['billing_anchor_day'] ?? Carbon::parse($startDate)->day),
+                            'start_date'         => $startDate,
+                            'end_date'           => $endDate,
+                            'subtitle'           => 'Purchased by ' . ($user->name ?? 'Client'),
+                            'is_gst'             => $isGst,
+                            'gst_rate'           => $gstRate,
+                            'gst_percentage'     => $gstRate,
+                            'is_active'          => 1,
+                            'duration'           => str_contains(strtolower((string) ($pd['billing_cycle'] ?? 'month')), 'year') ? 'year' : 'month',
+                            'sub_branch_id'      => $user->branch_id ?? 1,
+                        ];
+                        $planCols = \Illuminate\Support\Facades\Schema::getColumnListing('plans');
+                        if (!empty($planCols)) {
+                            $newPlanData = array_intersect_key($newPlanData, array_flip($planCols));
+                        }
+                        $createdPlan = \App\Models\Plan::create($newPlanData);
+                        if ($createdPlan && empty($user->plan_id)) {
+                            $user->update(['plan_id' => $createdPlan->id]);
+                        }
+                    }
+                }
+            } catch (\Throwable) {}
+
             // If sub-admin or staff with branch_id, initialize selectedSubAdminId
             if (in_array(strtolower($user->role), ['sub-admin', 'subadmin'])) {
                 $request->session()->put('selectedSubAdminId', $user->id);
