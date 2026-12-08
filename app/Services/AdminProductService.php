@@ -691,23 +691,31 @@ class AdminProductService
                 ? Carbon::parse($paymentData['new_end_date'], 'Asia/Kolkata')->toDateString()
                 : $anchorService->stepForwardOneCycle($existingExpiry, $anchorDay, $billingCycle, $cycles)->toDateString();
         } else {
-            // Expired plan: start from current month's anchor day (e.g. 01-12-2026 when anchorDay=1 on 04-12-2026)
+            // Expired plan: start from current month's anchor day (e.g. 01-12-2026 when anchorDay=1 on 04-12-2026),
+            // unless current month's anchor day is still in the future (e.g. anchorDay=15 on 08-12-2026 -> use existingExpiry 15-11-2026).
             $clampedDay = min($anchorDay, $paymentDate->daysInMonth);
             $currentMonthAnchor = $paymentDate->copy()->setDay($clampedDay)->startOfDay();
-            $newStartDate = $currentMonthAnchor->toDateString();
-
-            if (!empty($paymentData['new_end_date'])) {
-                $newEndDate = Carbon::parse($paymentData['new_end_date'], 'Asia/Kolkata')->toDateString();
+            if ($existingExpiry && $currentMonthAnchor->greaterThan($paymentDate)) {
+                $newStartDate = $existingExpiry->toDateString();
+                $newEndDate = !empty($paymentData['new_end_date'])
+                    ? Carbon::parse($paymentData['new_end_date'], 'Asia/Kolkata')->toDateString()
+                    : $anchorService->stepForwardOneCycle($existingExpiry, $anchorDay, $billingCycle, $cycles)->toDateString();
             } else {
-                $steppedFromCurrent = $anchorService->stepForwardOneCycle($currentMonthAnchor, $anchorDay, $billingCycle, $cycles);
-                $steppedFromExpiry = $existingExpiry
-                    ? $anchorService->stepForwardOneCycle($existingExpiry, $anchorDay, $billingCycle, $cycles)
-                    : null;
+                $newStartDate = $currentMonthAnchor->toDateString();
 
-                if ($cycles > 1 && $steppedFromExpiry && $steppedFromExpiry->greaterThan($currentMonthAnchor)) {
-                    $newEndDate = $steppedFromExpiry->toDateString();
+                if (!empty($paymentData['new_end_date'])) {
+                    $newEndDate = Carbon::parse($paymentData['new_end_date'], 'Asia/Kolkata')->toDateString();
                 } else {
-                    $newEndDate = $steppedFromCurrent->toDateString();
+                    $steppedFromCurrent = $anchorService->stepForwardOneCycle($currentMonthAnchor, $anchorDay, $billingCycle, $cycles);
+                    $steppedFromExpiry = $existingExpiry
+                        ? $anchorService->stepForwardOneCycle($existingExpiry, $anchorDay, $billingCycle, $cycles)
+                        : null;
+
+                    if ($cycles > 1 && $steppedFromExpiry && $steppedFromExpiry->greaterThan($currentMonthAnchor)) {
+                        $newEndDate = $steppedFromExpiry->toDateString();
+                    } else {
+                        $newEndDate = $steppedFromCurrent->toDateString();
+                    }
                 }
             }
         }
