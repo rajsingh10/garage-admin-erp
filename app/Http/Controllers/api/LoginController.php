@@ -83,7 +83,7 @@ class LoginController extends Controller
 
                 $totalCycles = (int) ($renewalSchedule['total_cycles'] ?? 1);
                 $unitPrice = (float) ($renewalSchedule['unit_renewal_price'] ?? ($plan?->renewal_price ?: ($planDetails['renewal_amount'] ?: ($plan?->total_amount ?: 200.00))));
-                $totalRenewalAmount = (float) ($renewalSchedule['expected_base_amount'] ?? ($unitPrice * max(1, $totalCycles)));
+                $totalRenewalAmount = (float) ($renewalSchedule['total_renewal_amount'] ?? ($renewalSchedule['expected_base_amount'] ?? ($unitPrice * max(1, $totalCycles))));
                 if (is_array($renewalSchedule)) {
                     $renewalSchedule['unit_renewal_price'] = $unitPrice;
                     $renewalSchedule['total_renewal_amount'] = $totalRenewalAmount;
@@ -287,12 +287,16 @@ class LoginController extends Controller
                         'renewal_price'      => $ctxPrice > 0 ? $ctxPrice : ($localPlan?->renewal_price ?? 0),
                         'base_amount'        => $localPlan?->base_amount ?? 0,
                         'price'              => (float) ($ctx['amount'] ?? ($resolvedTenant['amount'] ?? ($localPlan?->price ?? 0))),
+                        'total_amount'       => (float) ($ctx['total_amount'] ?? ($resolvedTenant['total_amount'] ?? ($localPlan?->total_amount ?? 0))),
+                        'is_gst'             => $ctx['is_gst'] ?? ($resolvedTenant['is_gst'] ?? ($localPlan?->is_gst ?? false)),
+                        'gst_rate'           => $ctx['gst_rate'] ?? ($resolvedTenant['gst_rate'] ?? ($localPlan?->gst_rate ?? null)),
+                        'gst_percentage'     => $ctx['gst_percentage'] ?? ($resolvedTenant['gst_percentage'] ?? ($localPlan?->gst_percentage ?? null)),
                         'billing_anchor_day' => $ctx['billing_anchor_day'] ?? ($resolvedTenant['billing_anchor_day'] ?? ($effectiveEndDate ? Carbon::parse($effectiveEndDate)->day : ($localPlan?->billing_anchor_day))),
                     ]);
                     $renewalSchedule = app(\App\Services\BillingAnchorService::class)->calculateRenewalSchedule($tempPlan);
                     $totalCycles = (int) ($renewalSchedule['total_cycles'] ?? 1);
                     $unitPrice = (float) ($renewalSchedule['unit_renewal_price'] ?? 0);
-                    $renewalSchedule['total_renewal_amount'] = (float) ($renewalSchedule['expected_base_amount'] ?? ($unitPrice * max(1, $totalCycles)));
+                    $renewalSchedule['total_renewal_amount'] = (float) ($renewalSchedule['total_renewal_amount'] ?? ($renewalSchedule['expected_base_amount'] ?? ($unitPrice * max(1, $totalCycles))));
                 } catch (\Throwable) {}
             }
 

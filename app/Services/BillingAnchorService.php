@@ -183,6 +183,12 @@ class BillingAnchorService
 
         $expectedBaseAmount = round($unitAmount * $totalCycles, 2);
 
+        $hasGst = method_exists($plan, 'hasGst') ? $plan->hasGst() : (bool) ($plan->is_gst ?? false);
+        $rawGstRate = $plan->gst_rate ?? ($plan->gst_percentage ?? null);
+        $gstRate = $hasGst ? (float) ($rawGstRate !== null ? $rawGstRate : 18.0) : 0.0;
+        $gstAmount = ($hasGst && $gstRate > 0) ? round($expectedBaseAmount * ($gstRate / 100), 2) : 0.0;
+        $totalRenewalAmount = round($expectedBaseAmount + $gstAmount, 2);
+
         return [
             'plan_id'              => $plan->id,
             'plan_name'            => $plan->name,
@@ -195,6 +201,10 @@ class BillingAnchorService
             'current_cycles'       => max(1, $totalCycles - $overdueCycles),
             'unit_renewal_price'   => $unitAmount,
             'expected_base_amount' => $expectedBaseAmount,
+            'has_gst'              => $hasGst,
+            'gst_rate'             => $gstRate,
+            'gst_amount'           => $gstAmount,
+            'total_renewal_amount' => $totalRenewalAmount,
             'is_overdue'           => $overdueCycles > 0,
         ];
     }

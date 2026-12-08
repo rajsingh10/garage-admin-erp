@@ -1004,12 +1004,21 @@
             if (schedule && typeof schedule === 'object') {
                 var totalCycles = parseInt(schedule.total_cycles || 1, 10);
                 var unitPrice = parseFloat(schedule.unit_renewal_price || 0);
-                var totalAmount = parseFloat(schedule.total_renewal_amount || schedule.expected_base_amount || (unitPrice * totalCycles));
+                var baseAmount = parseFloat(schedule.expected_base_amount || (unitPrice * totalCycles));
+                var gstAmount = parseFloat(schedule.gst_amount || 0);
+                var gstRate = parseFloat(schedule.gst_rate || 0);
+                var totalAmount = parseFloat(schedule.total_renewal_amount || (baseAmount + gstAmount));
                 var formattedTotal = '₹' + totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                var formattedBase = '₹' + baseAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                var formattedGst = '₹' + gstAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
                 var formattedUnit = '₹' + unitPrice.toLocaleString('en-IN', { maximumFractionDigits: 2 });
                 var cycleLabel = totalCycles + ' Month' + (totalCycles > 1 ? 's' : '');
                 $("#expiredModalRenewalAmount").text(formattedTotal);
-                $("#expiredModalMath").text(formattedUnit + ' × ' + cycleLabel + ' = ' + formattedTotal);
+                if (gstAmount > 0) {
+                    $("#expiredModalMath").text(formattedUnit + ' × ' + cycleLabel + ' = ' + formattedBase + ' + ' + gstRate + '% GST (' + formattedGst + ')');
+                } else {
+                    $("#expiredModalMath").text(formattedUnit + ' × ' + cycleLabel + ' = ' + formattedTotal);
+                }
                 $("#expiredModalRenewBtnText").text('Renew Plan Now (' + formattedTotal + ')');
                 $("#expiredModalCycleWrap").removeClass('d-none');
                 $("#expiredModalRenewBtn").data('amount', totalAmount).data('cycles', totalCycles)
