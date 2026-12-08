@@ -754,33 +754,45 @@ class PlanController extends Controller
                         $renewalTax = round($paidTotal - $renewalBase, 2);
                     }
 
-                    $renewalUpdate = [
+                    \App\Models\Plan::where('is_active', 1)->update(['is_active' => 0]);
+
+                    $newPlanData = [
+                        'name' => $currentPlan->name,
                         'is_active' => 1,
                         'duration' => str_contains($cycle, 'month') ? 'month' : 'year',
+                        'billing_anchor_day' => $anchorDay,
                         'start_date' => $renewalStartDate,
                         'end_date' => $newEndDate,
                         'price' => $renewalBase,
                         'final_price' => $renewalBase,
+                        'renewal_price' => $currentPlan->renewal_price ?? $renewalBase,
+                        'discount_percent' => $currentPlan->discount_percent ?? 0,
                         'base_amount' => $renewalBase,
                         'tax_amount' => $renewalTax,
                         'gst_amount' => $renewalTax,
                         'total_amount' => $paidTotal,
                         'total_price' => $paidTotal,
+                        'subtitle' => $currentPlan->subtitle ?? 'Renewed via Razorpay Checkout',
+                        'user_limit' => $currentPlan->user_limit,
+                        'branch_limit' => $currentPlan->branch_limit,
+                        'storage_limit' => $currentPlan->storage_limit ?? null,
+                        'features' => $currentPlan->features ?? [],
                         'is_gst' => $isPlanWithGst ? 1 : 0,
                         'gst_type' => $isPlanWithGst ? 'withGst' : 'withoutGst',
                         'gst_rate' => $planGstRate,
                         'gst_percentage' => $planGstRate,
+                        'sub_branch_id' => $currentPlan->sub_branch_id ?? (auth()->user()?->branch_id ?? 1),
                     ];
 
                     $existingCols = \Illuminate\Support\Facades\Schema::getColumnListing('plans');
                     if (!empty($existingCols)) {
-                        $renewalUpdate = array_intersect_key($renewalUpdate, array_flip($existingCols));
+                        $newPlanData = array_intersect_key($newPlanData, array_flip($existingCols));
                     }
-                    $currentPlan->update($renewalUpdate);
+                    $newPlan = \App\Models\Plan::create($newPlanData);
 
                     // Ensure admin user is linked to this active plan
                     \App\Models\User::where('role', 'admin')->orWhere('id', auth()->id())->update([
-                        'plan_id' => $currentPlan->id,
+                        'plan_id' => $newPlan->id,
                     ]);
                 }
             } elseif ($validated['payment_type'] === 'upgrade' && !empty($validated['membership_id'])) {

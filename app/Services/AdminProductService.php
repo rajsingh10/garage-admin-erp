@@ -761,47 +761,44 @@ class AdminProductService
                 : $newEndCarbon->copy()->subMonths($cycles)->toDateString();
         }
 
-        // 1. UPDATE LOCAL DATABASE (main-erp-product)
+        // 1. INSERT NEW PLAN RECORD IN LOCAL DATABASE
         DB::beginTransaction();
         try {
-            if ($localPlan) {
-                $localPlanUpdate = [
-                    'name'               => $planName,
-                    'price'              => $unitRenewalPrice,
-                    'total_amount'       => $renewalAmount,
-                    'renewal_price'      => $unitRenewalPrice,
-                    'billing_anchor_day' => $anchorDay,
-                    'start_date'         => $newStartDate,
-                    'end_date'           => $newEndDate,
-                    'is_active'          => 1,
-                    'duration'           => str_contains($billingCycle, 'year') ? 'year' : 'month',
-                ];
-                $planCols = Schema::getColumnListing('plans');
-                if (!empty($planCols)) {
-                    $localPlanUpdate = array_intersect_key($localPlanUpdate, array_flip($planCols));
-                }
-                $localPlan->update($localPlanUpdate);
-                $activePlanId = $localPlan->id;
-            } else {
-                $newPlanData = [
-                    'name'               => $planName,
-                    'price'              => $unitRenewalPrice,
-                    'total_amount'       => $renewalAmount,
-                    'renewal_price'      => $unitRenewalPrice,
-                    'billing_anchor_day' => $anchorDay,
-                    'start_date'         => $newStartDate,
-                    'end_date'           => $newEndDate,
-                    'is_active'          => 1,
-                    'duration'           => str_contains($billingCycle, 'year') ? 'year' : 'month',
-                    'sub_branch_id'      => $user?->branch_id ?? 1,
-                ];
-                $planCols = Schema::getColumnListing('plans');
-                if (!empty($planCols)) {
-                    $newPlanData = array_intersect_key($newPlanData, array_flip($planCols));
-                }
-                $newPlan = Plan::create($newPlanData);
-                $activePlanId = $newPlan->id;
+            Plan::where('is_active', 1)->update(['is_active' => 0]);
+
+            $newPlanData = [
+                'name'               => $planName,
+                'price'              => $unitRenewalPrice,
+                'final_price'        => $baseAmount,
+                'base_amount'        => $baseAmount,
+                'tax_amount'         => $taxAmount,
+                'gst_amount'         => $taxAmount,
+                'total_amount'       => $renewalAmount,
+                'total_price'        => $renewalAmount,
+                'renewal_price'      => $unitRenewalPrice,
+                'discount_percent'   => $localPlan?->discount_percent ?? 0,
+                'billing_anchor_day' => $anchorDay,
+                'start_date'         => $newStartDate,
+                'end_date'           => $newEndDate,
+                'subtitle'           => $localPlan?->subtitle ?? ('Renewed by ' . ($user?->name ?? 'Client')),
+                'user_limit'         => $localPlan?->user_limit,
+                'branch_limit'       => $localPlan?->branch_limit,
+                'storage_limit'      => $localPlan?->storage_limit ?? null,
+                'features'           => $localPlan?->features ?? [],
+                'is_gst'             => $isWithGst ? 1 : 0,
+                'gst_type'           => $isWithGst ? 'withGst' : 'withoutGst',
+                'gst_rate'           => $gstRate,
+                'gst_percentage'     => $gstRate,
+                'is_active'          => 1,
+                'duration'           => str_contains($billingCycle, 'year') ? 'year' : 'month',
+                'sub_branch_id'      => $localPlan?->sub_branch_id ?? ($user?->branch_id ?? 1),
+            ];
+            $planCols = Schema::getColumnListing('plans');
+            if (!empty($planCols)) {
+                $newPlanData = array_intersect_key($newPlanData, array_flip($planCols));
             }
+            $newPlan = Plan::create($newPlanData);
+            $activePlanId = $newPlan->id;
 
             if ($user) {
                 $user->update([
