@@ -768,7 +768,7 @@ class AdminProductService
 
             $newPlanData = [
                 'name'               => $planName,
-                'price'              => $unitRenewalPrice,
+                'price'              => $baseAmount,
                 'final_price'        => $baseAmount,
                 'base_amount'        => $baseAmount,
                 'tax_amount'         => $taxAmount,
@@ -778,7 +778,7 @@ class AdminProductService
                 'renewal_price'      => $unitRenewalPrice,
                 'discount_percent'   => $localPlan?->discount_percent ?? 0,
                 'billing_anchor_day' => $anchorDay,
-                'start_date'         => $newStartDate,
+                'start_date'         => $txPeriodStart,
                 'end_date'           => $newEndDate,
                 'subtitle'           => $localPlan?->subtitle ?? ('Renewed by ' . ($user?->name ?? 'Client')),
                 'user_limit'         => $localPlan?->user_limit,
