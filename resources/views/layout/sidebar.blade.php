@@ -735,20 +735,20 @@
                     </li>
                 @endif
 
-                <li class="sidebar-category {{ request()->routeIs('legal.terms') ? 'active' : '' }}" style="margin-bottom: 6px;">
-                    <a href="{{ route('legal.terms') }}" class="{{ request()->routeIs('legal.terms') ? 'active' : '' }}" style="background: #f1f5f9 !important; border-radius: 10px !important; border: 1px solid #e2e8f0 !important; color: #1b2850 !important; font-weight: 600;">
+                <li class="{{ request()->routeIs('legal.terms') ? 'active' : '' }}">
+                    <a href="{{ route('legal.terms') }}" class="{{ request()->routeIs('legal.terms') ? 'active' : '' }}" style="background: transparent !important;">
                         <i class="fas fa-file-contract"></i>
                         <span>Terms &amp; Conditions</span>
                     </a>
                 </li>
-                <li class="sidebar-category {{ request()->routeIs('legal.privacy') ? 'active' : '' }}" style="margin-bottom: 6px;">
-                    <a href="{{ route('legal.privacy') }}" class="{{ request()->routeIs('legal.privacy') ? 'active' : '' }}" style="background: #f1f5f9 !important; border-radius: 10px !important; border: 1px solid #e2e8f0 !important; color: #1b2850 !important; font-weight: 600;">
+                <li class="{{ request()->routeIs('legal.privacy') ? 'active' : '' }}">
+                    <a href="{{ route('legal.privacy') }}" class="{{ request()->routeIs('legal.privacy') ? 'active' : '' }}" style="background: transparent !important;">
                         <i class="fas fa-user-shield"></i>
                         <span>Privacy Policy</span>
                     </a>
                 </li>
-                <li class="sidebar-category {{ request()->routeIs('legal.refund') ? 'active' : '' }}" style="margin-bottom: 6px;">
-                    <a href="{{ route('legal.refund') }}" class="{{ request()->routeIs('legal.refund') ? 'active' : '' }}" style="background: #f1f5f9 !important; border-radius: 10px !important; border: 1px solid #e2e8f0 !important; color: #1b2850 !important; font-weight: 600;">
+                <li class="{{ request()->routeIs('legal.refund') ? 'active' : '' }}">
+                    <a href="{{ route('legal.refund') }}" class="{{ request()->routeIs('legal.refund') ? 'active' : '' }}" style="background: transparent !important;">
                         <i class="fas fa-ban"></i>
                         <span>Refund &amp; Cancellation Policy</span>
                     </a>
