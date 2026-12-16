@@ -28,7 +28,7 @@
     <div class="policy-container">
         <div class="d-flex justify-content-between align-items-center mb-3">
             <h3 class="mb-0 fw-bold">{{ $title }}</h3>
-            <a href="{{ url('/login') }}" class="btn btn-sm btn-outline-secondary">Back to Login</a>
+            <a href="{{ url('/') }}" class="btn btn-sm btn-outline-secondary">Back to Login</a>
         </div>
         <div class="policy-card">
             @if (!empty($content))
