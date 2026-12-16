@@ -735,20 +735,20 @@
                     </li>
                 @endif
 
-                <li class="{{ request()->routeIs('legal.terms') ? 'active' : '' }}">
-                    <a href="{{ route('legal.terms') }}" class="{{ request()->routeIs('legal.terms') ? 'active' : '' }}">
+                <li class="sidebar-category {{ request()->routeIs('legal.terms') ? 'active' : '' }}" style="background: #f3f6f9; border-radius: 10px; margin-bottom: 6px;">
+                    <a href="{{ route('legal.terms') }}" class="{{ request()->routeIs('legal.terms') ? 'active' : '' }}" style="color: #1b2850; font-weight: 600;">
                         <i class="fas fa-file-contract"></i>
                         <span>Terms &amp; Conditions</span>
                     </a>
                 </li>
-                <li class="{{ request()->routeIs('legal.privacy') ? 'active' : '' }}">
-                    <a href="{{ route('legal.privacy') }}" class="{{ request()->routeIs('legal.privacy') ? 'active' : '' }}">
+                <li class="sidebar-category {{ request()->routeIs('legal.privacy') ? 'active' : '' }}" style="background: #f3f6f9; border-radius: 10px; margin-bottom: 6px;">
+                    <a href="{{ route('legal.privacy') }}" class="{{ request()->routeIs('legal.privacy') ? 'active' : '' }}" style="color: #1b2850; font-weight: 600;">
                         <i class="fas fa-user-shield"></i>
                         <span>Privacy Policy</span>
                     </a>
                 </li>
-                <li class="{{ request()->routeIs('legal.refund') ? 'active' : '' }}">
-                    <a href="{{ route('legal.refund') }}" class="{{ request()->routeIs('legal.refund') ? 'active' : '' }}">
+                <li class="sidebar-category {{ request()->routeIs('legal.refund') ? 'active' : '' }}" style="background: #f3f6f9; border-radius: 10px; margin-bottom: 6px;">
+                    <a href="{{ route('legal.refund') }}" class="{{ request()->routeIs('legal.refund') ? 'active' : '' }}" style="color: #1b2850; font-weight: 600;">
                         <i class="fas fa-ban"></i>
                         <span>Refund &amp; Cancellation Policy</span>
                     </a>
