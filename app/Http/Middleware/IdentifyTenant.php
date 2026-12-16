@@ -127,7 +127,10 @@ class IdentifyTenant
             $request->is('public/storage/*') ||
             $request->is('*/storage/*') ||
             $request->is('storage') ||
-            $request->is('public/storage')
+            $request->is('public/storage') ||
+            $request->is('terms-and-conditions') ||
+            $request->is('privacy-policy') ||
+            $request->is('refund-cancellation-policy')
         ) {
             if (! $centralHost) {
                 // If on a client subdomain, resolve that client's branding/theme
