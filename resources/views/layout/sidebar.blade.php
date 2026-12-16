@@ -734,6 +734,25 @@
                         </ul>
                     </li>
                 @endif
+
+                <li class="{{ request()->routeIs('legal.terms') ? 'active' : '' }}">
+                    <a href="{{ route('legal.terms') }}" class="{{ request()->routeIs('legal.terms') ? 'active' : '' }}">
+                        <i class="fas fa-file-contract"></i>
+                        <span>Terms &amp; Conditions</span>
+                    </a>
+                </li>
+                <li class="{{ request()->routeIs('legal.privacy') ? 'active' : '' }}">
+                    <a href="{{ route('legal.privacy') }}" class="{{ request()->routeIs('legal.privacy') ? 'active' : '' }}">
+                        <i class="fas fa-user-shield"></i>
+                        <span>Privacy Policy</span>
+                    </a>
+                </li>
+                <li class="{{ request()->routeIs('legal.refund') ? 'active' : '' }}">
+                    <a href="{{ route('legal.refund') }}" class="{{ request()->routeIs('legal.refund') ? 'active' : '' }}">
+                        <i class="fas fa-ban"></i>
+                        <span>Refund &amp; Cancellation Policy</span>
+                    </a>
+                </li>
             </ul>
         </div>
     </div>
