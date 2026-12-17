@@ -61,7 +61,11 @@ class IdentifyTenant
                 if ($request->hasSession()) {
                     $request->session()->forget(['tenant_id', 'tenant']);
                 }
-                \Illuminate\Support\Facades\Auth::guard('web')->logout();
+                try {
+                    \Illuminate\Support\Facades\Auth::guard('web')->logout();
+                } catch (\Throwable) {
+                    // Ignore DB connection errors during logout when tenant DB is unavailable
+                }
                 return $this->deny($request, $e);
             }
         }
