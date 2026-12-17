@@ -666,12 +666,12 @@
                             <div id="loginMessage" class="text-danger"></div>
                         </form>
 
-                        <div class="mt-3 d-flex justify-content-between align-items-center flex-wrap gap-2" style="font-size: 12px; color: #64748b;">
-                            <a href="{{ route('legal.refund') }}" class="legal-policy-modal-link" data-policy-title="No Refund &amp; Cancellation Policy" style="color: #64748b; text-decoration: none;">No Refund &amp; Cancellation Policy</a>
-                            <div class="d-flex gap-2">
-                                <a href="{{ route('legal.terms') }}" class="legal-policy-modal-link" data-policy-title="Terms &amp; Conditions" style="color: #64748b; text-decoration: none;">Terms &amp; Conditions</a>
+                        <div class="mt-3 d-flex justify-content-center justify-content-sm-between align-items-center flex-wrap gap-1 text-center" style="font-size: 11px; color: #64748b;">
+                            <a href="{{ route('legal.refund') }}" class="legal-policy-modal-link" data-policy-title="No Refund &amp; Cancellation Policy" style="color: #64748b; text-decoration: none; white-space: nowrap;">No Refund &amp; Cancellation Policy</a>
+                            <div class="d-flex align-items-center gap-2">
+                                <a href="{{ route('legal.terms') }}" class="legal-policy-modal-link" data-policy-title="Terms &amp; Conditions" style="color: #64748b; text-decoration: none; white-space: nowrap;">Terms &amp; Conditions</a>
                                 <span>|</span>
-                                <a href="{{ route('legal.privacy') }}" class="legal-policy-modal-link" data-policy-title="Privacy Policy" style="color: #64748b; text-decoration: none;">Privacy Policy</a>
+                                <a href="{{ route('legal.privacy') }}" class="legal-policy-modal-link" data-policy-title="Privacy Policy" style="color: #64748b; text-decoration: none; white-space: nowrap;">Privacy Policy</a>
                             </div>
                         </div>
 
