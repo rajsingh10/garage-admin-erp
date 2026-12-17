@@ -86,7 +86,7 @@
                         <div class="form-group">
                             <label>Appointment Date</label>
                             <input type="date" name="appointment_date" id="appointment_date"
-                                value="{{ $appointment->appointment_date ?? '' }}" class="form-control" disabled>
+                                value="{{ $appointment->appointment_date ?? '' }}" class="form-control">
                             <span class="text-danger error-appointment_date"></span>
                         </div>
                     </div>
@@ -94,7 +94,7 @@
                         <div class="form-group">
                             <label>Appointment Time</label>
                             <input type="time" name="appointment_time" id="appointment_time"
-                                value="{{ $appointment->appointment_time ?? '' }}" class="form-control" disabled>
+                                value="{{ $appointment->appointment_time ?? '' }}" class="form-control">
                             <span class="text-danger error-appointment_time"></span>
                         </div>
                     </div>

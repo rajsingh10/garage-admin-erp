@@ -11,6 +11,23 @@
             <div class="modal-body p-0">
                 
                 <!-- Nav tabs -->
+                <style>
+                    @media (max-width: 767.98px) {
+                        #todayScheduleTabs {
+                            flex-wrap: nowrap;
+                            overflow-x: auto;
+                            -webkit-overflow-scrolling: touch;
+                        }
+                        #todayScheduleTabs .nav-item {
+                            flex: 0 0 auto;
+                        }
+                        #todayScheduleTabs .nav-link {
+                            white-space: nowrap;
+                            padding: 10px 14px !important;
+                            font-size: 13px;
+                        }
+                    }
+                </style>
                 <ul class="nav nav-tabs nav-justified bg-light" id="todayScheduleTabs" role="tablist">
                     <li class="nav-item" role="presentation">
                         <button class="nav-link active py-3 border-0 rounded-0" id="appointments-tab" data-bs-toggle="tab"
