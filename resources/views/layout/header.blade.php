@@ -1218,8 +1218,15 @@
                 min-width: auto !important;
                 width: 140px !important;
             }
-            .header .user-menu > li:has(.fa-crown) {
+            .header .user-menu a[href*="my-plan"] {
                 display: none !important;
+            }
+            #subBranchContainer {
+                margin-right: 6px !important;
+            }
+            #subBrandSelect {
+                width: 125px !important;
+                margin-left: 0 !important;
             }
             .header-new-order-button {
                 display: none !important;
