@@ -196,41 +196,6 @@
         .jc-action-dropdown .dropdown-item.text-danger i {
             color: #ef4444 !important;
         }
-        @media (max-width: 767.98px) {
-            #job-card-table-body thead,
-            #job-card-table-body tbody tr.child {
-                display: none !important;
-            }
-            #job-card-table-body td.dtr-control::before,
-            #job-card-table-body th.dtr-control::before {
-                display: none !important;
-            }
-            #job-card-table-body,
-            #job-card-table-body tbody {
-                display: block;
-                width: 100%;
-            }
-            #job-card-table-body tbody tr {
-                display: grid;
-                grid-template-columns: repeat(2, minmax(0, 1fr));
-                gap: 6px 10px;
-                width: 100%;
-                border: 1px solid #e2e8f0;
-                border-radius: 10px;
-                padding: 10px 12px;
-                margin-bottom: 10px;
-                background: #fff;
-                box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
-            }
-            #job-card-table-body tbody td {
-                display: block !important;
-                width: 100% !important;
-                border: none;
-                padding: 2px 0;
-                font-size: 12.5px;
-                padding-left: 0 !important;
-            }
-        }
     </style>
     <div class="content">
         <div class="page-header">
