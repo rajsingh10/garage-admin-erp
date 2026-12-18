@@ -6,7 +6,9 @@
                 <h5 class="modal-title" id="todayAppointmentsLabel">
                     📅 Today's Schedule - {{ now()->format('d M Y') }}
                 </h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                <button type="button" class="ms-auto" data-bs-dismiss="modal" aria-label="Close" style="width: 32px; height: 32px; border-radius: 50%; background: #f1f5f9; border: none; outline: none; display: flex; align-items: center; justify-content: center; color: #64748b; font-size: 14px; cursor: pointer; transition: all 0.2s ease; flex-shrink: 0;" onmouseover="this.style.background='#e2e8f0'; this.style.color='#0f172a';" onmouseout="this.style.background='#f1f5f9'; this.style.color='#64748b';">
+                    <i class="fas fa-times"></i>
+                </button>
             </div>
             <div class="modal-body p-0">
                 
@@ -49,6 +51,32 @@
                             padding: 14px !important;
                             max-height: 60vh;
                             overflow-y: auto;
+                        }
+                        #todayAppointmentsModal .table-responsive {
+                            overflow-x: visible;
+                        }
+                        #todayAppointmentsModal .table,
+                        #todayAppointmentsModal .table tbody,
+                        #todayAppointmentsModal .table tr,
+                        #todayAppointmentsModal .table td {
+                            display: block;
+                            width: 100%;
+                        }
+                        #todayAppointmentsModal .table thead {
+                            display: none;
+                        }
+                        #todayAppointmentsModal .table tr {
+                            border: 1px solid #e2e8f0;
+                            border-radius: 10px;
+                            padding: 10px 12px;
+                            margin-bottom: 10px;
+                            background: #fff;
+                            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+                        }
+                        #todayAppointmentsModal .table td {
+                            border: none;
+                            padding: 3px 0;
+                            font-size: 13px;
                         }
                     }
                 </style>
@@ -245,9 +273,6 @@
                 </div>
             </div>
 
-            <div class="modal-footer bg-light">
-                <button type="button" class="btn btn-secondary px-4" data-bs-dismiss="modal">Close</button>
-            </div>
         </div>
     </div>
 </div>
