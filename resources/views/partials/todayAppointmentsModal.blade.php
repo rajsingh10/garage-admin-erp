@@ -56,9 +56,7 @@
                             overflow-x: visible;
                         }
                         #todayAppointmentsModal .table,
-                        #todayAppointmentsModal .table tbody,
-                        #todayAppointmentsModal .table tr,
-                        #todayAppointmentsModal .table td {
+                        #todayAppointmentsModal .table tbody {
                             display: block;
                             width: 100%;
                         }
@@ -66,6 +64,10 @@
                             display: none;
                         }
                         #todayAppointmentsModal .table tr {
+                            display: grid;
+                            grid-template-columns: repeat(3, minmax(0, 1fr));
+                            gap: 8px 6px;
+                            width: 100%;
                             border: 1px solid #e2e8f0;
                             border-radius: 10px;
                             padding: 10px 12px;
@@ -74,9 +76,21 @@
                             box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
                         }
                         #todayAppointmentsModal .table td {
+                            display: block;
+                            width: 100%;
                             border: none;
-                            padding: 3px 0;
-                            font-size: 13px;
+                            padding: 2px 0;
+                            font-size: 12.5px;
+                            word-break: break-word;
+                        }
+                        #todayAppointmentsModal .table td[data-label]::before {
+                            content: attr(data-label);
+                            display: block;
+                            font-size: 10px;
+                            font-weight: 700;
+                            color: #64748b;
+                            text-transform: uppercase;
+                            margin-bottom: 2px;
                         }
                     }
                 </style>
@@ -217,11 +231,11 @@
                                     <tbody>
                                         @foreach ($upcomingPayments as $pay)
                                             <tr>
-                                                <td class="fw-semibold">{{ ucfirst($pay->customer_name ?? 'N/A') }}</td>
-                                                <td><span class="badge bg-light text-dark border">{{ $pay->vehicle_no ?? 'N/A' }}</span></td>
-                                                <td>{{ ucfirst($pay->model_name ?? 'N/A') }}</td>
-                                                <td>{{ $pay->emi_due_date ?? 'N/A' }}</td>
-                                                <td class="text-danger fw-bold">{{ number_format($pay->remaining_amount ?? 0, 2) }}</td>
+                                                <td data-label="Customer" class="fw-semibold">{{ ucfirst($pay->customer_name ?? 'N/A') }}</td>
+                                                <td data-label="Vehicle No"><span class="badge bg-light text-dark border">{{ $pay->vehicle_no ?? 'N/A' }}</span></td>
+                                                <td data-label="Model">{{ ucfirst($pay->model_name ?? 'N/A') }}</td>
+                                                <td data-label="Next Pending Date">{{ $pay->emi_due_date ?? 'N/A' }}</td>
+                                                <td data-label="Remaining Amount" class="text-danger fw-bold">{{ number_format($pay->remaining_amount ?? 0, 2) }}</td>
                                             </tr>
                                         @endforeach
                                     </tbody>
