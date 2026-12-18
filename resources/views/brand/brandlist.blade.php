@@ -212,6 +212,54 @@
             -webkit-box-orient: vertical;
             overflow: hidden;
         }
+
+        @media (max-width: 767.98px) {
+            .brand-toolbar {
+                background: #fff;
+                border: 1px solid #edf0f6;
+                border-radius: 8px;
+                box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+                padding: 8px;
+                margin-bottom: 8px !important;
+            }
+
+            .brand-toolbar .search-set {
+                margin-right: 0 !important;
+            }
+
+            .brand-toolbar .search-input {
+                width: 100%;
+                margin: 0 !important;
+            }
+
+            .brand-toolbar .search-input input {
+                width: 100%;
+                border: 1px solid #e5eaf2;
+                border-radius: 6px;
+                color: #092c4c;
+                font-size: 11px !important;
+                font-weight: 700;
+                height: 40px;
+                padding-left: 38px !important;
+            }
+
+            .brand-toolbar .btn-searchset {
+                left: 12px;
+                top: 10px !important;
+            }
+
+            .brand-toolbar .btn-searchset img {
+                display: none;
+            }
+
+            .brand-toolbar .btn-searchset::before {
+                color: #7b8798;
+                content: "\f002";
+                font-family: "Font Awesome 5 Free";
+                font-size: 12px;
+                font-weight: 900;
+            }
+        }
     </style> --}}
     <style>
         .sorting_1 {
@@ -669,6 +717,54 @@
             -webkit-box-orient: vertical;
             overflow: hidden;
         }
+
+        @media (max-width: 767.98px) {
+            .brand-toolbar {
+                background: #fff;
+                border: 1px solid #edf0f6;
+                border-radius: 8px;
+                box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+                padding: 8px;
+                margin-bottom: 8px !important;
+            }
+
+            .brand-toolbar .search-set {
+                margin-right: 0 !important;
+            }
+
+            .brand-toolbar .search-input {
+                width: 100%;
+                margin: 0 !important;
+            }
+
+            .brand-toolbar .search-input input {
+                width: 100%;
+                border: 1px solid #e5eaf2;
+                border-radius: 6px;
+                color: #092c4c;
+                font-size: 11px !important;
+                font-weight: 700;
+                height: 40px;
+                padding-left: 38px !important;
+            }
+
+            .brand-toolbar .btn-searchset {
+                left: 12px;
+                top: 10px !important;
+            }
+
+            .brand-toolbar .btn-searchset img {
+                display: none;
+            }
+
+            .brand-toolbar .btn-searchset::before {
+                color: #7b8798;
+                content: "\f002";
+                font-family: "Font Awesome 5 Free";
+                font-size: 12px;
+                font-weight: 900;
+            }
+        }
     </style>
 
     @if (session('error'))
@@ -704,7 +800,7 @@
 
         <div class="card">
             <div class="card-body">
-                <div class="mb-2">
+                <div class="mb-2 brand-toolbar">
                     <div class="search-set d-flex justify-content-md-start justify-content-start w-100">
                         <div class="search-path"></div>
                         <div class="search-input">
