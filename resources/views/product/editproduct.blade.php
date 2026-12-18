@@ -18,6 +18,25 @@
             color: #ff9f43;
             font-size: 13px;
             width: 14px;
+        }
+        @media (max-width: 767.98px) {
+            .content .card-body .row > [class*="col-"] {
+                flex: 0 0 100%;
+                max-width: 100%;
+            }
+            .content .select2-container {
+                width: 100% !important;
+            }
+            .content .select2-container .select2-selection--single {
+                height: 38px !important;
+                display: flex !important;
+                align-items: center !important;
+            }
+            .content .select2-container--default .select2-selection--single .select2-selection__arrow {
+                height: 36px !important;
+                right: 6px !important;
+            }
+        }
             text-align: center;
         }
 
