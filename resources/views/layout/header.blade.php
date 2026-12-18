@@ -1216,10 +1216,17 @@
         @media screen and (min-width: 768px) and (max-width: 819px) {
             .select2-container {
                 min-width: auto !important;
+                width: 240px !important;
             }
-
-            .select2-container {
-                width: 340px !important;
+            .header-new-order-button {
+                display: none !important;
+            }
+            #toggle_btn1 {
+                display: none !important;
+            }
+            .header .user-menu {
+                flex-wrap: nowrap !important;
+                gap: 6px;
             }
         }
 
