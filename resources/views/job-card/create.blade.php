@@ -640,7 +640,7 @@
                             <h5 class="mb-3 text-center"><strong>{{ !empty($isInvoiceMode) ? 'Invoice Details' : 'Job Card Details' }}</strong></h5>
 
                             <!-- Job Card / Invoice No -->
-                             <div class="col-lg-4 col-md-6 col-12">
+                         
                             <div class="form-group d-flex align-items-center mb-2">
                                 <label for="job_card_number" class="mb-0 me-2"
                                     style="white-space: nowrap; min-width: 120px;">{{ !empty($isInvoiceMode) ? 'Invoice No' : 'Job Card No' }}</label>
