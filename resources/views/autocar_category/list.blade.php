@@ -10,6 +10,50 @@
         table.datanew {
             width: 100% !important;
         }
+        @media (max-width: 767.98px) {
+            .page-header {
+                flex-direction: column;
+                align-items: flex-start !important;
+                gap: 10px;
+            }
+            .page-header .page-btn {
+                width: 100%;
+                display: flex;
+                flex-wrap: nowrap;
+                gap: 8px;
+            }
+            .page-header .page-btn .btn {
+                flex: 1 1 0;
+                font-size: 11.5px;
+                padding: 7px 8px;
+                white-space: nowrap;
+                text-align: center;
+            }
+            .table-top {
+                display: flex !important;
+                flex-direction: row !important;
+                flex-wrap: nowrap !important;
+                align-items: center !important;
+                justify-content: space-between !important;
+                gap: 8px;
+            }
+            .table-top .search-set {
+                flex: 1 1 0% !important;
+                width: auto !important;
+                min-width: 0 !important;
+                margin-bottom: 0 !important;
+            }
+            .table-top .search-input,
+            .table-top .search-input input {
+                width: 100% !important;
+                min-width: 0 !important;
+                max-width: 100% !important;
+            }
+            .table-top .wordset {
+                flex: 0 0 auto;
+                margin-top: 0 !important;
+            }
+        }
         .sorting_1 {
             display: flex !important;
             align-items: center !important;

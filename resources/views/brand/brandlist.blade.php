@@ -5,11 +5,17 @@
 @section('content')
     <style>
         @media (max-width: 767.98px) {
+            .table-top {
+                display: block !important;
+                width: 100% !important;
+            }
             .table-top .search-set,
             .table-top .search-input,
             .table-top .search-input input {
                 width: 100% !important;
+                min-width: 100% !important;
                 max-width: 100% !important;
+                display: block !important;
             }
         }
     </style>
