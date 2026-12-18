@@ -1216,7 +1216,10 @@
         @media screen and (min-width: 768px) and (max-width: 819px) {
             .select2-container {
                 min-width: auto !important;
-                width: 240px !important;
+                width: 140px !important;
+            }
+            .header .user-menu > li:has(.fa-crown) {
+                display: none !important;
             }
             .header-new-order-button {
                 display: none !important;
