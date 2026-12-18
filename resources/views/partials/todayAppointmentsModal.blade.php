@@ -13,18 +13,42 @@
                 <!-- Nav tabs -->
                 <style>
                     @media (max-width: 767.98px) {
+                        #todayAppointmentsModal .modal-dialog {
+                            margin: 10px;
+                        }
+                        #todayAppointmentsModal .modal-content {
+                            border-radius: 14px;
+                            overflow: hidden;
+                        }
+                        #todayAppointmentsModal .modal-header {
+                            background: #fff7ed;
+                            padding: 12px 14px;
+                            border-bottom: 1px solid #fed7aa;
+                        }
+                        #todayAppointmentsModal .modal-title {
+                            font-size: 15px;
+                            font-weight: 700;
+                            color: #1b2850;
+                        }
                         #todayScheduleTabs {
-                            flex-wrap: nowrap;
-                            overflow-x: auto;
-                            -webkit-overflow-scrolling: touch;
+                            display: flex;
+                            flex-wrap: wrap;
                         }
                         #todayScheduleTabs .nav-item {
-                            flex: 0 0 auto;
+                            flex: 0 0 50%;
+                            max-width: 50%;
                         }
                         #todayScheduleTabs .nav-link {
+                            width: 100%;
                             white-space: nowrap;
-                            padding: 10px 14px !important;
-                            font-size: 13px;
+                            padding: 10px 8px !important;
+                            font-size: 12.5px;
+                            border-bottom: 1px solid #e2e8f0 !important;
+                        }
+                        #todayScheduleTabsContent {
+                            padding: 14px !important;
+                            max-height: 60vh;
+                            overflow-y: auto;
                         }
                     }
                 </style>
