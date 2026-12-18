@@ -4,6 +4,23 @@
 
 @section('content')
     <style>
+        @media (max-width: 767.98px) {
+            .custom-radio-label,
+            .form-check-label {
+                font-size: 12px !important;
+                white-space: nowrap;
+            }
+            .page-btn .btn-added {
+                padding: 5px 10px !important;
+                font-size: 12px !important;
+                white-space: nowrap;
+            }
+            .select2-container {
+                width: 100% !important;
+            }
+        }
+    </style>
+    <style>
         .is-invalid {
             border-color: #dc3545;
         }

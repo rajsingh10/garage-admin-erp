@@ -150,11 +150,11 @@
                                     <tbody>
                                         @foreach ($appointments as $appointment)
                                             <tr>
-                                                <td class="fw-semibold">{{ ucfirst($appointment->name ?? 'N/A') }}</td>
-                                                <td>{{ $appointment->phone ?? 'N/A' }}</td>
-                                                <td><span class="badge bg-light text-dark border">{{ $appointment->vehicle_number ?? 'N/A' }}</span></td>
-                                                <td>{{ $appointment->appointment_time ?? 'N/A' }}</td>
-                                                <td>
+                                                <td data-label="Name" class="fw-semibold">{{ ucfirst($appointment->name ?? 'N/A') }}</td>
+                                                <td data-label="Phone">{{ $appointment->phone ?? 'N/A' }}</td>
+                                                <td data-label="Vehicle"><span class="badge bg-light text-dark border">{{ $appointment->vehicle_number ?? 'N/A' }}</span></td>
+                                                <td data-label="Time">{{ $appointment->appointment_time ?? 'N/A' }}</td>
+                                                <td data-label="Status">
                                                     <span
                                                         class="badge {{ ($appointment->status ?? '') == 'Confirmed' ? 'bg-success' : 'bg-warning text-dark' }}">
                                                         {{ ucfirst($appointment->status ?? 'N/A') }}
