@@ -26,17 +26,22 @@
             }
             .table-top {
                 display: flex !important;
+                flex-direction: row !important;
                 flex-wrap: nowrap !important;
                 align-items: center !important;
+                justify-content: space-between !important;
                 gap: 8px;
             }
             .table-top .search-set {
-                flex: 1 1 auto;
-                min-width: 0;
+                flex: 1 1 0% !important;
+                width: auto !important;
+                min-width: 0 !important;
+                margin-bottom: 0 !important;
             }
             .table-top .search-input,
             .table-top .search-input input {
                 width: 100% !important;
+                min-width: 0 !important;
                 max-width: 100% !important;
             }
             .table-top .wordset {
