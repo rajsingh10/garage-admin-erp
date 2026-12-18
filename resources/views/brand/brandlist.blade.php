@@ -3,6 +3,16 @@
 @section('title', 'Brand List')
 
 @section('content')
+    <style>
+        @media (max-width: 767.98px) {
+            .table-top .search-set,
+            .table-top .search-input,
+            .table-top .search-input input {
+                width: 100% !important;
+                max-width: 100% !important;
+            }
+        }
+    </style>
     {{-- <style>
         .sorting_1 {
             display: flex !important;

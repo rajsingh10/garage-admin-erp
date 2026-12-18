@@ -1154,7 +1154,7 @@
                             </div>
                         </div>
 
-                        <button type="button" class="mobile-product-filter-btn" id="mobileProductFilterBtn" aria-label="Filter products">
+                        <button type="button" class="mobile-product-filter-btn ms-2" id="mobileProductFilterBtn" aria-label="Filter products">
                             <i class="fas fa-filter"></i>
                         </button>
 
