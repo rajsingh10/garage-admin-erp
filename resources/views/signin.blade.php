@@ -677,9 +677,7 @@
 
                         @php
                             $loginHelpline = helpline_settings();
-                            $loginPhoneHref = str_starts_with((string) ($loginHelpline['phone_href'] ?? ''), 'tel:')
-                                ? $loginHelpline['phone_href']
-                                : 'tel:' . ($loginHelpline['phone_href'] ?? '+919824734531');
+                            $loginPhone = '+91 7984634531';
                         @endphp
                         @if ($loginHelpline['is_active'] ?? true)
                             <div class="mt-3" style="background: #fff8f2; border: 1px dashed #fed7aa; border-radius: 12px; padding: 10px 14px; font-size: 12.5px; color: #334155;">
@@ -687,8 +685,8 @@
                                     <span style="font-weight: 700; color: #ea580c;">
                                         <i class="fas fa-headset me-1"></i> Helpline Support
                                     </span>
-                                    <a href="{{ $loginPhoneHref }}" style="font-weight: 700; color: #1b2850; text-decoration: none;">
-                                        <i class="fas fa-phone-alt me-1" style="color: #f97316; font-size: 11px;"></i>{{ $loginHelpline['phone'] ?? '+91 9824734531' }}
+                                    <a href="tel:{{ str_replace(' ', '', $loginPhone) }}" style="font-weight: 700; color: #1b2850; text-decoration: none;">
+                                        <i class="fas fa-phone-alt me-1" style="color: #f97316; font-size: 11px;"></i>{{ $loginPhone }}
                                     </a>
                                 </div>
                                 <div style="font-size: 11.5px; color: #64748b; line-height: 1.4;">

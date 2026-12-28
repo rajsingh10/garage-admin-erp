@@ -12,7 +12,10 @@ class JobCardConroller extends Controller
 {
     public function getAllJobCards(Request $request)
     {
-        $authUser = Auth::guard('api')->user();
+        $authUser = Auth::guard('api')->user() ?? Auth::guard('web')->user();
+        if (!$authUser) {
+            return response()->json(['status' => false, 'error' => 'Unauthorized'], 401);
+        }
         $selectedSubAdminId = $request->input('selectedSubAdminId');
         $currentYear = now()->year;
         $perPage = (int) $request->input('per_page', 10);

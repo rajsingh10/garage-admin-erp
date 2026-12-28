@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'attestr' => ['rc_token' => env('ATTESTR_RC_TOKEN')],
+    'regcheck' => ['username' => env('REGCHECK_USERNAME')],
 
     /*
     |--------------------------------------------------------------------------

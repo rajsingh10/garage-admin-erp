@@ -414,6 +414,52 @@
             }
         }
         
+        .rc-actions {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(min(100%, 88px), 1fr));
+            gap: 6px;
+            margin-bottom: 10px;
+        }
+        .rc-actions button {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            min-height: 36px;
+            padding: 6px 3px;
+            border: 1px solid #ced6e1;
+            border-radius: 6px;
+            background: #fff;
+            color: #19274b;
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 600;
+        }
+        .rc-actions #rcCamera {
+            background: #fff5e9;
+            border-color: #ffc681;
+            color: #984500;
+        }
+        .rc-actions button:enabled:hover {
+            box-shadow: inset 0 0 0 1px currentColor;
+        }
+        .rc-actions button:focus-visible {
+            outline: 2px solid #19274b;
+            outline-offset: 2px;
+        }
+        .rc-actions button:disabled { opacity: .55; cursor: wait; }
+        #rcStatus:not(:empty) {
+            display: block;
+            margin: 0 0 10px;
+            padding: 8px 10px;
+            background: #f2f5fa;
+            border-radius: 6px;
+            color: #384762;
+            overflow-wrap: anywhere;
+        }
+        @media (pointer: coarse) {
+            .rc-actions button { min-height: 44px; }
+        }
     </style>
     <div class="content">
         <div class="page-header">
@@ -495,8 +541,12 @@
                                     @enderror
                                 </div>
                             </div>
-
-
+                            <div class="rc-actions" role="group" aria-label="Registration certificate actions">
+                                <button type="button" id="rcCamera"><i class="fas fa-camera" aria-hidden="true"></i> Scan RC</button>
+                                <button type="button" id="rcUpload" title="Upload RC photo"><i class="fas fa-upload" aria-hidden="true"></i> Upload RC</button>
+                                <button type="button" id="fetchRc"><i class="fas fa-search" aria-hidden="true"></i> Fetch RC</button>
+                            </div>
+                            <small id="rcStatus" role="status" aria-live="polite"></small>
 
                             <!-- Model/Make -->
                             <div class="form-group d-flex align-items-center mb-2">
@@ -1264,8 +1314,10 @@
         </div>
     </div>
 
+    @include('job-card.partials.rc-scanner')
 @endsection
 @push('js')
+    <script defer src="{{ asset('admin/assets/js/rc-scanner.js') }}"></script>
     <script src="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/js/bootstrap.min.js"></script>
 
     <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
@@ -2392,7 +2444,7 @@ $('.btn-cancel').on('click', function() {
     </script>
     <script>
         $(document).ready(function () {
-            let lastVehicleNumber = null;
+
 
             // Initialize Select2
             $('#vehicle_number').select2({
@@ -2408,22 +2460,6 @@ $('.btn-cancel').on('click', function() {
                     },
                     processResults: function (data) {
                         if (data.exact) {
-                            lastVehicleNumber = data.vehicle.vehicle_no;
-
-                            // Prefill vehicle details
-                            updateVehicleDetails(data.vehicle);
-
-                            // ✅ Select customer in dropdown and trigger select2:select
-                            if (data.vehicle.customer_id) {
-                                $('#customer')
-                                    .val(data.vehicle.customer_id) // set selected
-                                    .trigger('change')             // update select2 UI
-                                    .trigger({                     // manually trigger select2:select event
-                                        type: 'select2:select',
-                                        params: { data: { text: $("#customer option:selected").text() } }
-                                    });
-                            }
-
                             return {
                                 results: [{
                                     id: data.vehicle.vehicle_no,
@@ -2458,117 +2494,114 @@ $('.btn-cancel').on('click', function() {
                 }
             }
 
-            // On vehicle select
-            // $('#vehicle_number').on('select2:select', function (e) {
-            //     lastVehicleNumber = e.params.data.id;
-            //     const vehicleNumber = lastVehicleNumber;
+            const rcStatus = $('#rcStatus');
+            const fetchRc = $('#fetchRc');
+            let selection = 0;
+            fetchRc.on('click', function () {
+                const number = $('#vehicle_number').val();
+                if (!number) {
+                    rcStatus.text('Select a vehicle number first.');
+                    return;
+                }
+                lookupRc(String(number), ++selection);
+            });
+            function lookupRc(number, current) {
+                const reg = number.toUpperCase().replace(/[\s-]/g, '');
+                const provider = @json(config('services.regcheck.username') ? 'RegCheck' : (config('services.attestr.rc_token') ? 'Attestr' : ''));
+                if (!provider) {
+                    rcStatus.text('RC lookup is not configured. Enter vehicle details manually.');
+                    return;
+                }
+                if (!/^(?:[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{4}|\d{2}BH\d{4}[A-Z]{1,2})$/.test(reg)) {
+                    rcStatus.text('Check registration format or enter details manually.');
+                    return;
+                }
+                if (!window.confirm('Has the owner given recorded consent to share ' + reg +
+                    ' with ' + provider + ' for RC verification and save vehicle details on this job card? Cancel for manual entry.')) {
+                    rcStatus.text('Enter vehicle details manually.');
+                    return;
+                }
+                fetchRc.prop('disabled', true);
+                rcStatus.text('Checking RC…');
+                $.ajax({
+                    url: "{{ route('job_card.rc_lookup') }}",
+                    method: 'POST', dataType: 'json', timeout: 40000,
+                    data: { reg, consent: 1, _token: "{{ csrf_token() }}" }
+                }).done(function (rc) {
+                    if (selection !== current) return;
+                    const model = $('#model_make');
+                    if (!model.val() && rc.makerModel && !/^\d+$/.test(rc.makerModel)) {
+                        const match = Array.from(model[0].options).find(option =>
+                            option.text.trim().toLowerCase() === rc.makerModel.toLowerCase());
+                        if (!match) model.append(new Option(rc.makerModel, rc.makerModel));
+                        model.val(match ? match.value : rc.makerModel).trigger('change.select2');
+                    }
+                    if (!$('#chassis_no').val() && rc.chassisNumber) $('#chassis_no').val(rc.chassisNumber);
+                    if (!$('#engine_no').val() && rc.engineNumber) $('#engine_no').val(rc.engineNumber);
+                    const info = [[rc.makerDescription, rc.makerModel].filter(Boolean).join(' '), rc.fuelType, rc.status,
+                        rc.engineSize && rc.engineSize + ' cc', rc.location,
+                        rc.pucc && 'PUC until ' + rc.pucc,
+                        rc.registered && 'Registered ' + rc.registered,
+                        rc.insuranceUpto && 'Insurance until ' + rc.insuranceUpto,
+                        rc.fitnessUpto && 'Fitness until ' + rc.fitnessUpto];
+                    const missing = [];
+                    if (!$('#chassis_no').val()) missing.push('chassis');
+                    if (!$('#engine_no').val()) missing.push('engine');
+                    if (missing.length) info.push('Enter ' + missing.join(' and ') + ' numbers manually.');
+                    rcStatus.text(info.filter(Boolean).join(' · ') || 'RC details loaded.');
+                }).fail(function (xhr) {
+                    if (selection !== current) return;
+                    rcStatus.text((xhr.status === 504 && xhr.responseJSON?.message ? xhr.responseJSON.message :
+                        xhr.status === 404 ? 'RC not found.' : 'RC lookup unavailable.') +
+                        ' Enter vehicle details manually.');
+                }).always(function () {
+                    if (selection === current) fetchRc.prop('disabled', false);
+                });
+            }
 
-            //     // Fetch vehicle details (AJAX)
-            //     $.ajax({
-            //         url: "{{ route('job_card.search_vehicle') }}",
-            //         dataType: 'json',
-            //         type: 'GET',
-            //         data: { q: vehicleNumber },
-            //         success: function (data) {
-            //             console.log(data);
-            //             if (data.exact) {
-            //                 updateVehicleDetails(data.vehicle);
-            //             } else {
-            //                 $('#vehicleDetails').html('<span class="text-muted">New vehicle — please fill details manually.</span>');
-            //                 $('#chassis_no, #engine_no, #due_km_hours, #due_km').val('');
-            //                 $('#model_make').val(null).trigger('change.select2');
-            //             }
-            //         },
-            //         error: function () {
-            //             $('#vehicleDetails').html('<span class="text-danger">Error fetching vehicle details.</span>');
-            //         }
-            //     });
-
-            //     // Fetch vehicle history
-            //     $.ajax({
-            //         url: "{{ route('job_card.get-history') }}",
-            //         method: 'GET',
-            //         data: { vehicle_number: vehicleNumber },
-            //         beforeSend: function () {
-            //             $('#history_content').html('<p>Loading history...</p>');
-            //         },
-            //         success: function (response) {
-            //             if (!response.status || response.data.length === 0) {
-            //                 $('#history_content').html('<p>No history found.</p>');
-            //                 return;
-            //             }
-
-            //             let historyHtml = `<div style="max-height:300px; overflow-y:auto;">
-            //             <table class="table table-bordered">
-            //                 <thead>
-            //                     <tr>
-            //                         <th>Job Card No</th>
-            //                         <th>Date</th>
-            //                         <th>Amount</th>
-            //                         <th>View</th>
-                                    
-            //                     </tr>
-            //                 </thead>
-            //                 <tbody>`;
-
-            //             response.data.forEach(item => {
-            //                 historyHtml += `<tr>
-            //                 <td>${item.job_card_number}</td>
-            //                 <td>${item.job_date}</td>
-            //                 <td>${item.total_amount}</td>
-            //                 <td>
-            //                     <a href="/job-card/${item.job_card_id}/view-pdf" target="_blank">
-            //                         <i class="fas fa-eye" style="font-size: 20px;"></i>
-            //                     </a>
-            //                 </td>
-            //             </tr>`;
-            //             });
-
-            //             historyHtml += `</tbody></table></div>`;
-            //             $('#history_content').html(historyHtml);
-            //         },
-            //         error: function () {
-            //             $('#history_content').html('<p>Error fetching service history.</p>');
-            //         }
-            //     });
-            // });
             $('#vehicle_number').on('select2:select', function (e) {
-    lastVehicleNumber = e.params.data.id;
-    const vehicleNumber = lastVehicleNumber;
-
-    // Fetch vehicle details (AJAX)
+    const vehicleNumber = String(e.params.data.id);
+    const current = ++selection;
+    fetchRc.prop('disabled', true);
+    rcStatus.text('Checking garage records…');
+    $('#chassis_no, #engine_no, #due_km_hours, #due_km').val('');
+    $('#model_make').val(null).trigger('change.select2');
     $.ajax({
         url: "{{ route('job_card.search_vehicle') }}",
         dataType: 'json',
-        type: 'GET',
         data: { q: vehicleNumber },
         success: function (data) {
-            console.log(data);
-            if (data.exact) {
-                updateVehicleDetails(data.vehicle);
-
-                // ✅ Auto-select customer also
-                if (data.vehicle.customer_id) {
-                    $('#customer')
-                        .val(data.vehicle.customer_id) // set selected
-                        .trigger('change')             // update select2 UI
-                        .trigger({                     // manually trigger select2:select
-                            type: 'select2:select',
-                            params: { data: { text: $("#customer option:selected").text() } }
-                        });
-                }
-
-            } else {
-                $('#vehicleDetails').html('<span class="text-muted">New vehicle — please fill details manually.</span>');
-                $('#chassis_no, #engine_no, #due_km_hours, #due_km').val('');
-                $('#model_make').val(null).trigger('change.select2');
+            if (selection !== current) return;
+            fetchRc.prop('disabled', false);
+            rcStatus.text('Garage record loaded. Use Fetch RC for missing details.');
+            if (!data.exact) {
+                lookupRc(vehicleNumber, current);
+                return;
+            }
+            updateVehicleDetails(data.vehicle);
+            if (data.vehicle.customer_id) {
+                $('#customer').val(data.vehicle.customer_id).trigger('change')
+                    .trigger({ type: 'select2:select',
+                        params: { data: { text: $("#customer option:selected").text() } } });
             }
         },
         error: function () {
-            $('#vehicleDetails').html('<span class="text-danger">Error fetching vehicle details.</span>');
+            if (selection === current) {
+                fetchRc.prop('disabled', false);
+                rcStatus.text('Garage lookup failed. Use Fetch RC or enter details manually.');
+            }
         }
     });
+    loadVehicleHistory(vehicleNumber, current);
+});
 
+            $('#vehicle_number').on('rc:applied', function () {
+                fetchRc.prop('disabled', false);
+                rcStatus.text('RC scan applied. Verify all details before saving.');
+                loadVehicleHistory(this.value, ++selection);
+            });
+
+function loadVehicleHistory(vehicleNumber, current) {
     // Fetch vehicle history
     $.ajax({
         url: "{{ route('job_card.get-history') }}",
@@ -2578,6 +2611,7 @@ $('.btn-cancel').on('click', function() {
             $('#history_content').html('<p>Loading history...</p>');
         },
         success: function (response) {
+            if (selection !== current) return;
             if (!response.status || response.data.length === 0) {
                 $('#history_content').html('<p>No history found.</p>');
                 return;
@@ -2612,10 +2646,10 @@ $('.btn-cancel').on('click', function() {
             $('#history_content').html(historyHtml);
         },
         error: function () {
-            $('#history_content').html('<p>Error fetching service history.</p>');
+            if (selection === current) $('#history_content').html('<p>Error fetching service history.</p>');
         }
     });
-});
+}
 
             $('#vehicle_number').on('select2:open', function () {
                 // Delay a little more to let Select2 finish rendering
