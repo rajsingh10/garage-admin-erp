@@ -101,11 +101,42 @@
             status('Camera unavailable. Allow camera access or choose Add photo.');
         }
     }
+    const provider = document.getElementById('rcProvider');
+    const notice = ui('notice');
+    async function readPhoto(canvas, id) {
+        if (provider.value) {
+            const body = new FormData();
+            body.append('provider', provider.value);
+            body.append('photo', await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.88)), 'rc.jpg');
+            if (id !== version) return;
+            const response = await fetch(notice.dataset.url, {
+                method: 'POST', body, headers: {'X-CSRF-TOKEN': notice.dataset.token, Accept: 'application/json'}
+            });
+            if (!response.ok) throw new Error('Scan failed');
+            const found = await response.json();
+            found.reg = compact(found.reg);
+            return {found, text: Object.entries(found).map(([k, v]) => k + ': ' + v).join('\n')};
+        }
+        await loadEngine();
+        if (id !== version) return;
+        const engine = await Tesseract.createWorker('eng', 1, {
+            workerPath: base + 'worker.min.js', corePath: base + 'tesseract-core-lstm.wasm.js',
+            langPath: base, workerBlobURL: false,
+            logger: m => {
+                if (id === version && m.status === 'recognizing text') status('Reading RC… ' + Math.round(m.progress * 100) + '%');
+            }
+        });
+        if (id !== version) return engine.terminate();
+        worker = engine;
+        await engine.setParameters({tessedit_pageseg_mode: '6'});
+        const {data} = await engine.recognize(canvas);
+        return {found: parse(data.text), text: data.text};
+    }
     async function scan(file) {
         const id = ++version;
         busy(true);
-        status('Reading RC on this device…');
-        let bitmap, engine;
+        status('Reading RC…');
+        let bitmap;
         try {
             if (file && file.size > 20 * 1024 * 1024) return status('Choose an image under 20 MB.');
             const source = file ? (bitmap = await createImageBitmap(file)) : video;
@@ -117,30 +148,18 @@
             canvas.width = w * scale;
             canvas.height = h * scale;
             const ctx = canvas.getContext('2d');
-            ctx.filter = 'grayscale(1) contrast(125%)';
+            if (!provider.value) ctx.filter = 'grayscale(1) contrast(125%)';
             ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
             stopCamera();
             preview.src = canvas.toDataURL('image/jpeg', 0.88);
             preview.hidden = false;
-            await loadEngine();
+            const result = await readPhoto(canvas, id);
             if (id !== version) return;
-            engine = await Tesseract.createWorker('eng', 1, {
-                workerPath: base + 'worker.min.js', corePath: base + 'tesseract-core-lstm.wasm.js',
-                langPath: base, workerBlobURL: false,
-                logger: m => {
-                    if (id === version && m.status === 'recognizing text') status('Reading RC… ' + Math.round(m.progress * 100) + '%');
-                }
-            });
-            if (id !== version) return;
-            worker = engine;
-            await engine.setParameters({tessedit_pageseg_mode: '6'});
-            const {data} = await engine.recognize(canvas);
-            if (id !== version) return;
-            const found = parse(data.text);
+            const {found, text} = result;
             if (fields.reg.value && found.reg && compact(fields.reg.value) !== found.reg) {
                 return status('Different registration detected. Check the photo or start a new scan.');
             }
-            dialog.querySelector('pre').textContent += data.text + '\n';
+            dialog.querySelector('pre').textContent += text + '\n';
             let count = 0;
             for (const [key, value] of Object.entries(found)) {
                 if (value && !fields[key].value) { fields[key].value = value; count++; }
@@ -148,11 +167,10 @@
             status(count ? 'Review the details below. Add the other side for missing fields.' :
                 'No new fields found. Try a closer, well-lit photo or review the recognized text.');
         } catch {
-            if (id === version) status('Could not scan. Try a clear JPG or PNG and check that OCR files are available.');
+            if (id === version) status(provider.value ? 'AI scan failed. Retry or close and select On device.' : 'Could not scan. Try a clear JPG or PNG.');
         } finally {
             bitmap?.close();
-            engine?.terminate();
-            if (id === version) { worker = null; busy(false); }
+            if (id === version) { worker?.terminate(); worker = null; busy(false); }
         }
     }
 
@@ -216,6 +234,15 @@
         ui('owner').checked = false;
         status('');
     };
-    document.getElementById('rcCamera').onclick = () => { dialog.showModal(); camera(); };
-    document.getElementById('rcUpload').onclick = () => { dialog.showModal(); ui('file').click(); };
+    function openScanner(useCamera) {
+        notice.textContent = provider.value
+            ? 'Photos in this scan will be sent to ' + provider.selectedOptions[0].text + ' for processing.'
+            : 'Photos stay on this device.';
+        if (provider.value && !window.confirm(notice.textContent + ' Continue?')) return;
+        dialog.showModal();
+        if (useCamera) camera();
+        else ui('file').click();
+    }
+    document.getElementById('rcCamera').onclick = () => openScanner(true);
+    document.getElementById('rcUpload').onclick = () => openScanner(false);
 })();
