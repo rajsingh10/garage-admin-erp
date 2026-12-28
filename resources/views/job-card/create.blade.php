@@ -420,7 +420,11 @@
             gap: 6px;
             margin-bottom: 10px;
         }
-        .rc-actions button {
+        .rc-actions .rc-action {
+            position: relative;
+            overflow: hidden;
+            margin: 0;
+            cursor: pointer;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -435,19 +439,27 @@
             font-size: 13px;
             font-weight: 600;
         }
-        .rc-actions #rcCamera {
+        .rc-actions .rc-camera {
             background: #fff5e9;
             border-color: #ffc681;
             color: #984500;
         }
-        .rc-actions button:enabled:hover {
+        .rc-actions .rc-action:hover {
             box-shadow: inset 0 0 0 1px currentColor;
         }
-        .rc-actions button:focus-visible {
+        .rc-actions .rc-action:focus-within {
             outline: 2px solid #19274b;
             outline-offset: 2px;
         }
-        .rc-actions button:disabled { opacity: .55; cursor: wait; }
+        .rc-actions .rc-action input[type="file"] {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            opacity: 0;
+            cursor: pointer;
+        }
+        .rc-actions .rc-native-camera { display: none; }
         #rcStatus:not(:empty) {
             display: block;
             margin: 0 0 10px;
@@ -457,8 +469,10 @@
             color: #384762;
             overflow-wrap: anywhere;
         }
-        @media (pointer: coarse) {
-            .rc-actions button { min-height: 44px; }
+        @media (any-pointer: coarse), (max-width: 768px) {
+            .rc-actions .rc-action { min-height: 44px; }
+            .rc-actions #rcCamera { display: none; }
+            .rc-actions .rc-native-camera { display: flex; }
         }
     </style>
     <div class="content">
@@ -542,8 +556,15 @@
                                 </div>
                             </div>
                             <div class="rc-actions" role="group" aria-label="Registration certificate actions">
-                                <button type="button" id="rcCamera"><i class="fas fa-camera" aria-hidden="true"></i> Scan RC</button>
-                                <button type="button" id="rcUpload" title="Upload RC photo"><i class="fas fa-upload" aria-hidden="true"></i> Upload RC</button>
+                                <button type="button" class="rc-action rc-camera" id="rcCamera"><i class="fas fa-camera" aria-hidden="true"></i> Scan RC</button>
+                                <label class="rc-action rc-camera rc-native-camera">
+                                    <i class="fas fa-camera" aria-hidden="true"></i> Scan RC
+                                    <input type="file" id="rcNativeCamera" accept="image/*" capture="environment">
+                                </label>
+                                <label class="rc-action">
+                                    <i class="fas fa-upload" aria-hidden="true"></i> Upload RC
+                                    <input type="file" id="rcUpload" accept="image/*">
+                                </label>
                             </div>
                             <small id="rcStatus" role="status" aria-live="polite"></small>
 
@@ -1314,9 +1335,9 @@
     </div>
 
     @include('job-card.partials.rc-scanner')
+    <script src="{{ request()->getBaseUrl() }}/admin/assets/js/rc-scanner.js?v={{ filemtime(public_path('admin/assets/js/rc-scanner.js')) }}"></script>
 @endsection
 @push('js')
-    <script defer src="{{ asset('admin/assets/js/rc-scanner.js') . '?v=' . filemtime(public_path('admin/assets/js/rc-scanner.js')) }}"></script>
     <script src="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/js/bootstrap.min.js"></script>
 
     <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
