@@ -1,6 +1,10 @@
 <?php
 
 return [
+    'job_rc' => [
+        'gemini' => ['key' => env('JOB_RC_GEMINI_KEY'), 'model' => env('JOB_RC_GEMINI_MODEL')],
+        'openai' => ['key' => env('JOB_RC_OPENAI_KEY'), 'model' => env('JOB_RC_OPENAI_MODEL')],
+    ],
     'attestr' => ['rc_token' => env('ATTESTR_RC_TOKEN')],
     'regcheck' => ['username' => env('REGCHECK_USERNAME')],
 

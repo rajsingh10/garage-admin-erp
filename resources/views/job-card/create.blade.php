@@ -541,6 +541,16 @@
                                     @enderror
                                 </div>
                             </div>
+                            <label class="d-flex align-items-center gap-2 small mb-2">RC scanner
+                                <select id="rcProvider" class="form-select form-select-sm w-auto">
+                                    <option value="">On device</option>
+                                    @foreach (['gemini' => 'Gemini', 'openai' => 'OpenAI'] as $provider => $label)
+                                        @if (config("services.job_rc.$provider.key") && config("services.job_rc.$provider.model"))
+                                            <option value="{{ $provider }}">{{ $label }}</option>
+                                        @endif
+                                    @endforeach
+                                </select>
+                            </label>
                             <div class="rc-actions" role="group" aria-label="Registration certificate actions">
                                 <button type="button" id="rcCamera"><i class="fas fa-camera" aria-hidden="true"></i> Scan RC</button>
                                 <button type="button" id="rcUpload" title="Upload RC photo"><i class="fas fa-upload" aria-hidden="true"></i> Upload RC</button>

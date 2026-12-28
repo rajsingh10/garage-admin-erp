@@ -382,6 +382,8 @@ Route::middleware(['check.license'])->group(function () {
         Route::post('/job-cards/{id}/convert-to-invoice', [JobCardController::class, 'convertToInvoice'])->name('job_card.convert_to_invoice');
         Route::post('/job-cards/{id}/send-whatsapp', [JobCardController::class, 'resendWhatsApp'])->name('job_card.send_whatsapp');
         Route::get('/job-cards/create', [JobCardController::class, 'create'])->name('job_card.create');
+        Route::post('/job-cards/rc-scan', \App\Http\Controllers\JobRcScanController::class)
+            ->middleware('throttle:10,1')->name('job_card.rc_scan');
         Route::post('/job-cards/rc-lookup', \App\Http\Controllers\VehicleRcController::class)
             ->middleware('throttle:10,1')->name('job_card.rc_lookup');
         Route::post('/job-cards/store', [JobCardController::class, 'store'])->name('job_card.store');
