@@ -541,20 +541,9 @@
                                     @enderror
                                 </div>
                             </div>
-                            <label class="d-flex align-items-center gap-2 small mb-2">RC scanner
-                                <select id="rcProvider" class="form-select form-select-sm w-auto">
-                                    <option value="">On device</option>
-                                    @foreach (['gemini' => 'Gemini', 'openai' => 'OpenAI'] as $provider => $label)
-                                        @if (config("services.job_rc.$provider.key") && config("services.job_rc.$provider.model"))
-                                            <option value="{{ $provider }}">{{ $label }}</option>
-                                        @endif
-                                    @endforeach
-                                </select>
-                            </label>
                             <div class="rc-actions" role="group" aria-label="Registration certificate actions">
                                 <button type="button" id="rcCamera"><i class="fas fa-camera" aria-hidden="true"></i> Scan RC</button>
                                 <button type="button" id="rcUpload" title="Upload RC photo"><i class="fas fa-upload" aria-hidden="true"></i> Upload RC</button>
-                                <button type="button" id="fetchRc"><i class="fas fa-search" aria-hidden="true"></i> Fetch RC</button>
                             </div>
                             <small id="rcStatus" role="status" aria-live="polite"></small>
 
@@ -1327,7 +1316,7 @@
     @include('job-card.partials.rc-scanner')
 @endsection
 @push('js')
-    <script defer src="{{ asset('admin/assets/js/rc-scanner.js') }}"></script>
+    <script defer src="{{ asset('admin/assets/js/rc-scanner.js') . '?v=' . filemtime(public_path('admin/assets/js/rc-scanner.js')) }}"></script>
     <script src="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/js/bootstrap.min.js"></script>
 
     <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
@@ -2505,74 +2494,10 @@ $('.btn-cancel').on('click', function() {
             }
 
             const rcStatus = $('#rcStatus');
-            const fetchRc = $('#fetchRc');
             let selection = 0;
-            fetchRc.on('click', function () {
-                const number = $('#vehicle_number').val();
-                if (!number) {
-                    rcStatus.text('Select a vehicle number first.');
-                    return;
-                }
-                lookupRc(String(number), ++selection);
-            });
-            function lookupRc(number, current) {
-                const reg = number.toUpperCase().replace(/[\s-]/g, '');
-                const provider = @json(config('services.regcheck.username') ? 'RegCheck' : (config('services.attestr.rc_token') ? 'Attestr' : ''));
-                if (!provider) {
-                    rcStatus.text('RC lookup is not configured. Enter vehicle details manually.');
-                    return;
-                }
-                if (!/^(?:[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{4}|\d{2}BH\d{4}[A-Z]{1,2})$/.test(reg)) {
-                    rcStatus.text('Check registration format or enter details manually.');
-                    return;
-                }
-                if (!window.confirm('Has the owner given recorded consent to share ' + reg +
-                    ' with ' + provider + ' for RC verification and save vehicle details on this job card? Cancel for manual entry.')) {
-                    rcStatus.text('Enter vehicle details manually.');
-                    return;
-                }
-                fetchRc.prop('disabled', true);
-                rcStatus.text('Checking RC…');
-                $.ajax({
-                    url: "{{ route('job_card.rc_lookup') }}",
-                    method: 'POST', dataType: 'json', timeout: 40000,
-                    data: { reg, consent: 1, _token: "{{ csrf_token() }}" }
-                }).done(function (rc) {
-                    if (selection !== current) return;
-                    const model = $('#model_make');
-                    if (!model.val() && rc.makerModel && !/^\d+$/.test(rc.makerModel)) {
-                        const match = Array.from(model[0].options).find(option =>
-                            option.text.trim().toLowerCase() === rc.makerModel.toLowerCase());
-                        if (!match) model.append(new Option(rc.makerModel, rc.makerModel));
-                        model.val(match ? match.value : rc.makerModel).trigger('change.select2');
-                    }
-                    if (!$('#chassis_no').val() && rc.chassisNumber) $('#chassis_no').val(rc.chassisNumber);
-                    if (!$('#engine_no').val() && rc.engineNumber) $('#engine_no').val(rc.engineNumber);
-                    const info = [[rc.makerDescription, rc.makerModel].filter(Boolean).join(' '), rc.fuelType, rc.status,
-                        rc.engineSize && rc.engineSize + ' cc', rc.location,
-                        rc.pucc && 'PUC until ' + rc.pucc,
-                        rc.registered && 'Registered ' + rc.registered,
-                        rc.insuranceUpto && 'Insurance until ' + rc.insuranceUpto,
-                        rc.fitnessUpto && 'Fitness until ' + rc.fitnessUpto];
-                    const missing = [];
-                    if (!$('#chassis_no').val()) missing.push('chassis');
-                    if (!$('#engine_no').val()) missing.push('engine');
-                    if (missing.length) info.push('Enter ' + missing.join(' and ') + ' numbers manually.');
-                    rcStatus.text(info.filter(Boolean).join(' · ') || 'RC details loaded.');
-                }).fail(function (xhr) {
-                    if (selection !== current) return;
-                    rcStatus.text((xhr.status === 504 && xhr.responseJSON?.message ? xhr.responseJSON.message :
-                        xhr.status === 404 ? 'RC not found.' : 'RC lookup unavailable.') +
-                        ' Enter vehicle details manually.');
-                }).always(function () {
-                    if (selection === current) fetchRc.prop('disabled', false);
-                });
-            }
-
             $('#vehicle_number').on('select2:select', function (e) {
     const vehicleNumber = String(e.params.data.id);
     const current = ++selection;
-    fetchRc.prop('disabled', true);
     rcStatus.text('Checking garage records…');
     $('#chassis_no, #engine_no, #due_km_hours, #due_km').val('');
     $('#model_make').val(null).trigger('change.select2');
@@ -2582,10 +2507,9 @@ $('.btn-cancel').on('click', function() {
         data: { q: vehicleNumber },
         success: function (data) {
             if (selection !== current) return;
-            fetchRc.prop('disabled', false);
-            rcStatus.text('Garage record loaded. Use Fetch RC for missing details.');
+            rcStatus.text('Garage record loaded.');
             if (!data.exact) {
-                lookupRc(vehicleNumber, current);
+                rcStatus.text('No garage record found. Scan or upload the RC to fill details.');
                 return;
             }
             updateVehicleDetails(data.vehicle);
@@ -2597,8 +2521,7 @@ $('.btn-cancel').on('click', function() {
         },
         error: function () {
             if (selection === current) {
-                fetchRc.prop('disabled', false);
-                rcStatus.text('Garage lookup failed. Use Fetch RC or enter details manually.');
+                rcStatus.text('Garage lookup failed. Scan or upload the RC, or enter details manually.');
             }
         }
     });
@@ -2606,7 +2529,6 @@ $('.btn-cancel').on('click', function() {
 });
 
             $('#vehicle_number').on('rc:applied', function () {
-                fetchRc.prop('disabled', false);
                 rcStatus.text('RC scan applied. Verify all details before saving.');
                 loadVehicleHistory(this.value, ++selection);
             });

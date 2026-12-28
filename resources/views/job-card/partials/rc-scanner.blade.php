@@ -3,7 +3,7 @@
         <h5 id="rcTitle">Review RC details</h5>
         <button type="button" class="btn-close" aria-label="Close scanner" data-rc="close"></button>
     </div>
-    <p class="small text-muted" data-rc="notice" data-url="{{ route('job_card.rc_scan', [], false) }}" data-token="{{ csrf_token() }}"></p>
+    <p class="small text-muted" data-rc="notice" data-url="{{ route('job_card.rc_scan', [], false) }}" data-token="{{ csrf_token() }}">Photos are processed by Gemini, with OpenAI as backup.</p>
     <p class="small text-muted">Check each number against the RC. Only blank Job Card fields will be filled.</p>
     <video hidden playsinline muted autoplay style="width:100%;max-height:40vh"></video>
     <img hidden alt="Latest RC photo" style="width:100%;max-height:30vh;object-fit:contain">

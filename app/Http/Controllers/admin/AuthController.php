@@ -71,6 +71,23 @@ class AuthController extends Controller
         }
         
 
+        if ($request->header('X-Dashboard-Panel') === 'staff-revenue') {
+            $role = strtolower($userRole);
+            $visibility = \App\Models\Setting::where('branch_id', $filterId)->first();
+            abort_unless(in_array($role, ['inventory-manager', 'sales-manager', 'admin', 'sub-admin', 'staff'])
+                && tenant_has_module('Dashboard') && tenant_has_module(['Job Card', 'ERP'])
+                && ($visibility->show_erp_dashboard ?? 1) && ($visibility->show_erp_latest_job_card ?? 1), 403);
+            $settings = DB::table('settings')->first();
+            $report = app(\App\Services\StaffRevenue::class)->report(
+                $filterId, $isStaff ? $userId : null, $request->integer('revenue_staff'), $request->query('revenue_period')
+            );
+            return response()->view('dashboard.staff-revenue', $report + [
+                'role' => $role,
+                'currencySymbol' => $settings->currency_symbol ?? '₹',
+                'currencyPosition' => $settings->currency_position ?? 'left',
+            ])->header('Cache-Control', 'private, no-store');
+        }
+
         $filter = $request->get('filter', 'today');
 
         // Set date range based on filter
@@ -708,6 +725,7 @@ class AuthController extends Controller
             ->toArray();
 
         return view('index', compact(
+            'filterId',
             'appointments',
             'upcomingEmis',
             'upcomingPayments',
