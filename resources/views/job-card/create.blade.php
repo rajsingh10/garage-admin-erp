@@ -562,8 +562,8 @@
                                     <input type="file" id="rcNativeCamera" accept="image/*" capture="environment">
                                 </label>
                                 <label class="rc-action">
-                                    <i class="fas fa-upload" aria-hidden="true"></i> Upload RC
-                                    <input type="file" id="rcUpload" accept="image/*">
+                                    <i class="fas fa-upload" aria-hidden="true"></i> Upload RC (1–2 photos)
+                                    <input type="file" id="rcUpload" accept="image/*" multiple>
                                 </label>
                             </div>
                             <small id="rcStatus" role="status" aria-live="polite"></small>

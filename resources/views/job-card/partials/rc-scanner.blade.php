@@ -3,11 +3,10 @@
         <h5 id="rcTitle">Review RC details</h5>
         <button type="button" class="btn-close" aria-label="Close scanner" data-rc="close"></button>
     </div>
-    <p class="small text-muted" data-rc="notice" data-url="{{ route('job_card.rc_scan', [], false) }}" data-token="{{ csrf_token() }}">Photos are processed by Gemini, with OpenAI as backup.</p>
-    <p class="small text-muted">Check each number against the RC. Only blank Job Card fields will be filled.</p>
+    <p class="small text-muted mb-2" data-rc="notice" data-url="{{ route('job_card.rc_scan', [], false) }}" data-token="{{ csrf_token() }}">Check each number against the RC. Only blank Job Card fields will be filled.</p>
     <video hidden playsinline muted autoplay style="width:100%;max-height:40vh"></video>
-    <img hidden alt="Latest RC photo" style="width:100%;max-height:30vh;object-fit:contain">
-    <input hidden type="file" accept="image/*" data-rc="file">
+    <div class="d-flex gap-2" data-rc="previews"></div>
+    <input hidden type="file" accept="image/*" multiple data-rc="file">
     <input hidden type="file" accept="image/*" capture="environment" data-rc="capture">
     <div class="d-flex flex-wrap gap-2 my-2">
         <button type="button" class="btn btn-primary btn-sm" data-rc="snap" hidden>Take photo</button>
