@@ -1321,6 +1321,11 @@
              HR WORKFORCE OVERVIEW SECTION
         ═══════════════════════════════════════════════════════════════ --}}
         @endif
+        @if ($showErpDashboardSection && $showErpLatestJobCard && tenant_has_module('Dashboard') && $canShowJobCard && in_array(strtolower($role), ['inventory-manager', 'sales-manager', 'admin', 'sub-admin', 'staff']))
+            @include('dashboard.staff-revenue', app(\App\Services\StaffRevenue::class)->report(
+                $filterId, strtolower($role) === 'staff' ? auth()->id() : null, request()->integer('revenue_staff'), request()->query('revenue_period')
+            ))
+        @endif
         @if ($showHrDashboardSection && tenant_has_module(['HR', 'Attendance', 'Payroll', 'Advance Pay', 'Leave']) && in_array($role, ['inventory-manager', 'admin', 'sub-admin']))
         <style>
             .hr-metric { min-height: 118px; }
@@ -1770,6 +1775,45 @@
                 minimumResultsForSearch: -1,
                 width: '100%'
             });
+            const panel = $('#staffRevenue');
+            const results = panel.find('#revenueResults');
+            let pendingReport;
+            function loadRevenue(page = 1) {
+                pendingReport?.abort();
+                const url = new URL(window.location.href);
+                url.searchParams.set('revenue_staff', $('#revenueStaff').val());
+                url.searchParams.set('revenue_period', $('#revenuePeriod').val());
+                url.searchParams.set('revenue_page', page);
+                results.attr('aria-busy', 'true').addClass('opacity-50').prop('inert', true);
+                pendingReport = $.ajax({
+                    url: url.href, dataType: 'html', headers: { 'X-Dashboard-Panel': 'staff-revenue' }
+                }).done(function (html) {
+                    const updated = new DOMParser().parseFromString(html, 'text/html').getElementById('revenueResults');
+                    if (!updated) return revenueError();
+                    results.html(updated.innerHTML);
+                    window.history.replaceState(window.history.state, '', url);
+                }).fail(function (_, status) {
+                    if (status !== 'abort') revenueError();
+                }).always(() => results.removeAttr('aria-busy').removeClass('opacity-50').prop('inert', false));
+                function revenueError() {
+                    results.html('Could not load revenue. <button type="button" class="btn btn-link">Retry</button>')
+                        .find('button').one('click', () => loadRevenue(page));
+                }
+            }
+            $('#revenueStaff').select2({ width: '100%', minimumResultsForSearch: 0 });
+            $('#revenuePeriod').select2({ width: '100%', minimumResultsForSearch: -1 });
+            $('#clearRevenue').on('click', function () {
+                $('#revenueStaff, #revenuePeriod').prop('selectedIndex', 0).trigger('change.select2');
+                loadRevenue(1);
+            });
+            panel.on('change', 'select', () => loadRevenue())
+                .on('submit', 'form', function (event) {
+                    event.preventDefault();
+                    loadRevenue();
+                }).on('click', '.pagination a', function (event) {
+                    event.preventDefault();
+                    loadRevenue(new URL(this.href).searchParams.get('revenue_page'));
+                });
 
             @if ($showErpDashboardSection && $showErpJobCardChart && in_array(strtolower($role), ['inventory-manager', 'sales-manager', 'admin', 'sub-admin', 'staff']))
                 window.currentSalesYear = currentYear; // Track current year
