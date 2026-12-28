@@ -10,7 +10,8 @@
         dialog.close = () => { dialog.open = false; dialog.hidden = true; dialog.onclose(); };
     }
     const ui = name => dialog.querySelector('[data-rc="' + name + '"]');
-    const video = dialog.querySelector('video'), preview = dialog.querySelector('img');
+    const video = dialog.querySelector('video'), previews = ui('previews');
+    const photos = [];
     const status = text => ui('status').textContent = text;
     const fields = {};
     for (const [name, title] of Object.entries({
@@ -37,7 +38,9 @@
         video.hidden = ui('snap').hidden = true;
     }
     function busy(active) {
-        for (const key of ['apply', 'upload', 'camera']) ui(key).disabled = active;
+        ui('apply').disabled = active;
+        for (const key of ['upload', 'camera']) ui(key).disabled = active || photos.length >= 2;
+        ui('file').multiple = photos.length === 0;
     }
     async function camera() {
         stopCamera();
@@ -55,7 +58,6 @@
             }});
             if (id !== version || !dialog.open) return source.getTracks().forEach(t => t.stop());
             stream = video.srcObject = source;
-            preview.hidden = true;
             video.hidden = ui('snap').hidden = false;
             await video.play();
         } catch (error) {
@@ -65,9 +67,9 @@
         }
     }
     const notice = ui('notice');
-    async function readPhoto(canvas, id) {
+    async function readPhoto(photo, id) {
         const body = new FormData();
-        body.append('photo', await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.88)), 'rc.jpg');
+        body.append('photo', photo, 'rc.jpg');
         if (id !== version) return;
         const response = await fetch(notice.dataset.url, {
             method: 'POST', body, headers: {'X-CSRF-TOKEN': notice.dataset.token, Accept: 'application/json'}
@@ -93,44 +95,80 @@
             URL.revokeObjectURL(url);
         }
     }
-    async function scan(file) {
+    async function scan(files) {
+        if (files.length + photos.length > 2) {
+            return status(photos.length ? 'Choose just one more photo.' : 'Choose up to two photos, front and back of the same RC.');
+        }
         const id = ++version;
         busy(true);
-        status('Reading RC…');
-        let bitmap;
+        const errors = [];
+        for (const file of files) {
+            const error = await scanPhoto(file, id);
+            if (id !== version) return;
+            if (error) errors.push(error);
+        }
+        busy(false);
+        status(errors.length ? errors.join(' ') : photos.length === 2
+            ? 'Both photos processed. Verify the combined details below.'
+            : 'Review the details below. Add the other side if needed.');
+    }
+    async function scanPhoto(file, id) {
+        const label = 'Photo ' + (photos.length + 1);
+        status(label + ' · Preparing RC photo…');
+        let bitmap, progressTimer;
         try {
-            if (file && file.size > 20 * 1024 * 1024) return status('Choose an image under 20 MB.');
+            if (file && file.size > 20 * 1024 * 1024) return 'Choose an image under 20 MB.';
             const source = file ? (bitmap = await decodePhoto(file)) : video;
             if (id !== version) return;
             const w = source.videoWidth || source.width, h = source.videoHeight || source.height;
             if (!w || !h) throw new Error('No frame');
             const canvas = document.createElement('canvas');
-            const scale = Math.min(2, 2200 / Math.max(w, h));
+            const scale = Math.min(1, 1800 / Math.max(w, h));
             canvas.width = w * scale;
             canvas.height = h * scale;
             const ctx = canvas.getContext('2d');
             ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
             stopCamera();
-            preview.src = canvas.toDataURL('image/jpeg', 0.88);
-            preview.hidden = false;
-            const result = await readPhoto(canvas, id);
+            if (bitmap && bitmap.close) bitmap.close();
+            bitmap = null;
+            const photo = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.83));
+            if (id !== version) return;
+            if (!photo) throw new Error('Image encoding failed');
+            const preview = new Image();
+            preview.alt = 'RC ' + label;
+            preview.style.cssText = 'flex:1;min-width:0;width:0;max-height:30vh;object-fit:contain';
+            preview.src = URL.createObjectURL(photo);
+            previews.append(preview);
+            status(label + ' · Reading vehicle details…');
+            progressTimer = setTimeout(() => {
+                if (id === version) status(label + ' · Still reading the RC…');
+            }, 7000);
+            const result = await readPhoto(photo, id);
             if (id !== version) return;
             const {found, text} = result;
             if (fields.reg.value && found.reg && compact(fields.reg.value) !== found.reg) {
-                return status('Different registration detected. Check the photo or start a new scan.');
+                return 'Different registration detected. That photo was skipped.';
             }
+            photos.push(preview);
             dialog.querySelector('pre').textContent += text + '\n';
             let count = 0;
             for (const [key, value] of Object.entries(found)) {
                 if (value && !fields[key].value) { fields[key].value = value; count++; }
             }
-            status(count ? 'Review the details below. Add the other side for missing fields.' :
-                'No new fields found. Try a closer, well-lit photo or review the recognized text.');
+            if (!count) return label + ' added no new fields. Check the recognized text.';
         } catch {
-            if (id === version) status('Could not read the RC. Try a clearer photo or enter the details manually.');
+            return label + ' could not be read. Try a clearer photo.';
         } finally {
+            clearTimeout(progressTimer);
             if (bitmap && bitmap.close) bitmap.close();
-            if (id === version) busy(false);
+            if (id === version) {
+                for (const image of Array.from(previews.children)) {
+                    if (!photos.includes(image)) {
+                        URL.revokeObjectURL(image.src);
+                        image.remove();
+                    }
+                }
+            }
         }
     }
 
@@ -172,25 +210,26 @@
         vehicle.dispatchEvent(new Event('rc:applied'));
         dialog.close();
     };
-    ui('snap').onclick = () => { if (video.videoWidth) scan(); };
+    ui('snap').onclick = () => { if (video.videoWidth) scan([null]); };
     ui('camera').onclick = camera;
     ui('upload').onclick = () => { ++version; stopCamera(); ui('file').click(); };
     for (const input of [ui('file'), ui('capture'), document.getElementById('rcNativeCamera'), document.getElementById('rcUpload')]) {
         input.onchange = e => {
-            const file = e.target.files[0];
+            const files = Array.from(e.target.files);
             e.target.value = '';
-            if (!file) return;
+            if (!files.length) return;
             if (!dialog.open) dialog.showModal();
-            scan(file);
+            scan(files);
         };
     }
     ui('close').onclick = ui('cancel').onclick = () => dialog.close();
     dialog.onclose = () => {
         ++version;
         stopCamera();
+        for (const image of previews.children) URL.revokeObjectURL(image.src);
+        previews.textContent = '';
+        photos.length = 0;
         busy(false);
-        preview.removeAttribute('src');
-        preview.hidden = true;
         dialog.querySelector('pre').textContent = '';
         Object.values(fields).forEach(input => input.value = '');
         ui('owner').checked = false;
