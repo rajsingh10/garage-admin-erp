@@ -519,6 +519,10 @@
                             </a>
                         @endif
                         @if (auth()->user()->role === 'admin')
+                            <a class="dropdown-item d-flex align-items-center" href="{{ route('setting.facebookappconfiguration') }}">
+                                <i class="fab fa-whatsapp text-success me-2" style="font-size: 16px; width: 18px; text-align: center;"></i> WhatsApp Configuration
+                            </a>
+                            <hr class="m-0">
                             @if (tenant_has_module(['Shop Settings', 'Settings', 'Shop Setting']))
                                 <a class="dropdown-item setting" href="{{ route('setting.generalsettings') }}"><i
                                         class="me-2" data-feather="settings"></i>Settings</a>
@@ -552,6 +556,7 @@
                 </a>
             @endif
             @if (auth()->user()->role === 'admin')
+                <a class="dropdown-item" href="{{ route('setting.facebookappconfiguration') }}">WhatsApp Configuration</a>
                 @if (tenant_has_module(['Shop Settings', 'Settings', 'Shop Setting']))
                     <a class="dropdown-item" href="{{ route('setting.generalsettings') }}">Settings</a>
                 @endif
